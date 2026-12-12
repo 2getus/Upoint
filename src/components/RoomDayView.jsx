@@ -112,6 +112,11 @@ export default function RoomDayView({
     if (appt.patient_dob) params.set('dob', appt.patient_dob);
     if (appt.patient_phone) params.set('cell', appt.patient_phone.trim());
 
+    // Passa anche l'utente Upoint per accesso automatico su DMTdesk
+    if (profile?.username) params.set('u_user', profile.username.trim());
+    if (profile?.full_name) params.set('u_name', profile.full_name.trim());
+    if (profile?.role) params.set('u_role', profile.role.trim());
+
     window.open(`${DMT_CHECKIN_URL}?${params.toString()}`, '_blank', 'noopener,noreferrer');
   }
 
