@@ -4,6 +4,9 @@ import { formatDateISO, formatDateIT } from '../engine/scheduling';
 import { printPatientReminderA4, printRoomDayListA4 } from '../engine/printA4';
 import RescheduleModal from './RescheduleModal';
 
+const DMT_CHECKIN_URL =
+  'https://dmtdesk-git-main-gianmariabadano-dotcom.vercel.app/checkin.html';
+
 function formatDurationMinutes(startIso, endIso) {
   if (!startIso || !endIso) return null;
   const diffMs = new Date(endIso).getTime() - new Date(startIso).getTime();
@@ -100,6 +103,16 @@ export default function RoomDayView({
     setSelectedDate(formatDateISO(d));
     setExpandedId(null);
     setPendingAction(null);
+  }
+
+  function handleOpenDmtCheckin(appt) {
+    const params = new URLSearchParams();
+    if (appt.patient_first_name) params.set('nome', appt.patient_first_name.trim());
+    if (appt.patient_last_name) params.set('cognome', appt.patient_last_name.trim());
+    if (appt.patient_dob) params.set('dob', appt.patient_dob);
+    if (appt.patient_phone) params.set('cell', appt.patient_phone.trim());
+
+    window.open(`${DMT_CHECKIN_URL}?${params.toString()}`, '_blank', 'noopener,noreferrer');
   }
 
   async function handleCallPatient(appt) {
@@ -539,7 +552,7 @@ export default function RoomDayView({
                       {appt.patient_phone && <span>• Tel: {appt.patient_phone} </span>}
                       {appt.visit_outcome && (
                         <span style={{ color: '#fde047', fontWeight: 600 }}>
-                          • Esito: {appt.visit_outcome}
+                          - Esito: {appt.visit_outcome}
                         </span>
                       )}
                     </div>
@@ -656,6 +669,15 @@ export default function RoomDayView({
 
                   {!isPendingThis ? (
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="up-btn gold"
+                        style={{ flex: 1, fontSize: 13 }}
+                        onClick={() => handleOpenDmtCheckin(appt)}
+                        title="Apri il Check-in di DMTdesk con i dati del paziente già compilati"
+                      >
+                        ✈ Invia a DMTdesk
+                      </button>
                       <button
                         type="button"
                         className="up-btn outline"
