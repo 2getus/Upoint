@@ -4,9 +4,6 @@ import { formatDateISO, formatDateIT } from '../engine/scheduling';
 import { printPatientReminderA4, printRoomDayListA4 } from '../engine/printA4';
 import RescheduleModal from './RescheduleModal';
 
-const DMT_CHECKIN_URL =
-  'https://dmtdesk-git-main-gianmariabadano-dotcom.vercel.app/checkin.html';
-
 function formatDurationMinutes(startIso, endIso) {
   if (!startIso || !endIso) return null;
   const diffMs = new Date(endIso).getTime() - new Date(startIso).getTime();
@@ -32,6 +29,10 @@ export default function RoomDayView({
   const [savingAction, setSavingAction] = useState(false);
   const [rescheduleAppt, setRescheduleAppt] = useState(null);
 
+  // DMT abilitati per l'utente corrente + selettore rapido se ne ha >= 2
+  const [allowedDmtBoards, setAllowedDmtBoards] = useState([]);
+  const [dmtPickerAppt, setDmtPickerAppt] = useState(null);
+
   const isCEO = profile?.role === 'CEO' || profile?.role === 'Admin';
   const isNurseMaster = profile?.role === 'Infermiere Master';
   const canInsertWalkIn = isCEO || isNurseMaster;
@@ -40,6 +41,33 @@ export default function RoomDayView({
   useEffect(() => {
     if (initialDate) setSelectedDate(initialDate);
   }, [initialDate]);
+
+  useEffect(() => {
+    if (!profile?.id) {
+      setAllowedDmtBoards([]);
+      return;
+    }
+
+    async function loadUserDmtBoards() {
+      const [{ data: links }, { data: boards }] = await Promise.all([
+        supabase
+          .from('profile_dmt_boards')
+          .select('dmt_board_id')
+          .eq('profile_id', profile.id),
+        supabase
+          .from('dmt_boards')
+          .select('id, name, checkin_url, active')
+          .eq('active', true)
+          .order('name', { ascending: true }),
+      ]);
+
+      const enabledIds = new Set((links || []).map((r) => r.dmt_board_id));
+      const matchedBoards = (boards || []).filter((b) => enabledIds.has(b.id));
+      setAllowedDmtBoards(matchedBoards);
+    }
+
+    loadUserDmtBoards();
+  }, [profile?.id]);
 
   useEffect(() => {
     const deptId = room?.clinics?.[0]?.department_id || profile?.department_id;
@@ -105,19 +133,30 @@ export default function RoomDayView({
     setPendingAction(null);
   }
 
-  function handleOpenDmtCheckin(appt) {
+  function launchDmtBoard(appt, board) {
+    if (!board?.checkin_url) return;
     const params = new URLSearchParams();
     if (appt.patient_first_name) params.set('nome', appt.patient_first_name.trim());
     if (appt.patient_last_name) params.set('cognome', appt.patient_last_name.trim());
     if (appt.patient_dob) params.set('dob', appt.patient_dob);
     if (appt.patient_phone) params.set('cell', appt.patient_phone.trim());
 
-    // Passa anche l'utente Upoint per accesso automatico su DMTdesk
     if (profile?.username) params.set('u_user', profile.username.trim());
     if (profile?.full_name) params.set('u_name', profile.full_name.trim());
     if (profile?.role) params.set('u_role', profile.role.trim());
 
-    window.open(`${DMT_CHECKIN_URL}?${params.toString()}`, '_blank', 'noopener,noreferrer');
+    const sep = board.checkin_url.includes('?') ? '&' : '?';
+    window.open(`${board.checkin_url}${sep}${params.toString()}`, '_blank', 'noopener,noreferrer');
+    setDmtPickerAppt(null);
+  }
+
+  function handleOpenDmtCheckin(appt) {
+    if (allowedDmtBoards.length === 0) return;
+    if (allowedDmtBoards.length === 1) {
+      launchDmtBoard(appt, allowedDmtBoards[0]);
+      return;
+    }
+    setDmtPickerAppt(appt);
   }
 
   async function handleCallPatient(appt) {
@@ -345,6 +384,53 @@ export default function RoomDayView({
             if (onRefreshData) onRefreshData();
           }}
         />
+      )}
+
+      {dmtPickerAppt && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(9, 9, 11, 0.78)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setDmtPickerAppt(null)}
+        >
+          <div
+            className="up-card"
+            style={{ width: '100%', maxWidth: 420, margin: 0, padding: 20 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 6px' }}>Scegli DMT di destinazione</h3>
+            <p className="up-muted" style={{ fontSize: 13, marginBottom: 14 }}>
+              Paziente: <strong>{dmtPickerAppt.patient_last_name} {dmtPickerAppt.patient_first_name}</strong>
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {allowedDmtBoards.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  className="up-btn gold full"
+                  onClick={() => launchDmtBoard(dmtPickerAppt, b)}
+                >
+                  ✈ {b.name}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="up-btn outline full"
+                style={{ marginTop: 4 }}
+                onClick={() => setDmtPickerAppt(null)}
+              >
+                Annulla
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="up-card" style={{ borderTop: `5px solid ${room.color || '#2563eb'}` }}>
@@ -674,15 +760,23 @@ export default function RoomDayView({
 
                   {!isPendingThis ? (
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="up-btn gold"
-                        style={{ flex: 1, fontSize: 13 }}
-                        onClick={() => handleOpenDmtCheckin(appt)}
-                        title="Apri il Check-in di DMTdesk con i dati del paziente già compilati"
-                      >
-                        ✈ Invia a DMTdesk
-                      </button>
+                      {allowedDmtBoards.length > 0 && (
+                        <button
+                          type="button"
+                          className="up-btn gold"
+                          style={{ flex: 1, fontSize: 13 }}
+                          onClick={() => handleOpenDmtCheckin(appt)}
+                          title={
+                            allowedDmtBoards.length === 1
+                              ? `Apri ${allowedDmtBoards[0].name}`
+                              : 'Scegli a quale DMT inviare il paziente'
+                          }
+                        >
+                          {allowedDmtBoards.length === 1
+                            ? `✈ ${allowedDmtBoards[0].name}`
+                            : '✈ Invia a DMT'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="up-btn outline"
