@@ -53,7 +53,8 @@ const INSTRUCTION_PRESETS = [
   },
 ];
 
-const APP_URL = 'https://upoint-zeta.vercel.app/';
+const APP_URL =
+  typeof window !== 'undefined' ? `${window.location.origin}/` : 'https://upoint-zeta.vercel.app/';
 const isAdminRole = (r) => r === 'CEO' || r === 'Admin';
 
 const toMin = (t) => {
