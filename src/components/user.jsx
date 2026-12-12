@@ -5,6 +5,7 @@ import { supabase } from '../services/supabaseClient';
 const ALL_ROLES = ['CEO', 'Medico Master', 'Medico', 'Infermiere Master', 'Infermiere'];
 const DOCTOR_ROLES = ['Medico', 'Medico Master'];
 const NURSE_ROLES = ['Infermiere', 'Infermiere Master'];
+const BASE_ROLES = ['Medico', 'Infermiere'];
 
 const isAdminRole = (r) => r === 'CEO' || r === 'Admin';
 const roleDisplayLabel = (r) => (isAdminRole(r) ? 'Admin' : r);
@@ -28,17 +29,17 @@ export default function UsersPanel({
   const isAdmin = isAdminRole(profile?.role);
   const isPrimario =
     profile?.role === 'Medico Master' && Boolean(profile?.can_efficiency) && !isAdmin;
-  const isMedicoMaster = profile?.role === 'Medico Master';
-  const isInfermiereMaster = profile?.role === 'Infermiere Master';
+  const isMedicoMaster = profile?.role === 'Medico Master' && !isPrimario && !isAdmin;
+  const isInfermiereMaster = profile?.role === 'Infermiere Master' && !isAdmin;
   const isCoordinator =
-    profile?.role === 'Infermiere Master' && Boolean(profile?.is_coordinator);
+    profile?.role === 'Infermiere Master' && Boolean(profile?.is_coordinator) && !isAdmin;
 
+  // Il CEO inserisce l'utente senza legarlo al reparto aperto; gli altri operano solo nel proprio reparto
   const creatableRoles = useMemo(() => {
     if (isAdmin) return ['Medico', 'Medico Master', 'Infermiere', 'Infermiere Master', 'CEO'];
     if (isPrimario) return ['Medico', 'Medico Master', 'Infermiere', 'Infermiere Master'];
     if (isCoordinator) return ['Infermiere', 'Infermiere Master'];
-    if (isMedicoMaster) return ['Medico', 'Infermiere'];
-    if (isInfermiereMaster) return ['Infermiere'];
+    if (isMedicoMaster || isInfermiereMaster) return BASE_ROLES;
     return [];
   }, [isAdmin, isPrimario, isCoordinator, isMedicoMaster, isInfermiereMaster]);
 
@@ -76,8 +77,7 @@ export default function UsersPanel({
   const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newUserPassword, setNewUserPassword] = useState('');
-  const [newUserRole, setNewUserRole] = useState(creatableRoles[0] || 'Infermiere');
-  const [newUserDeptId, setNewUserDeptId] = useState(activeDepartmentId || '');
+  const [newUserRole, setNewUserRole] = useState(creatableRoles[0] || 'Medico');
   const [creatingUser, setCreatingUser] = useState(false);
   const [userCreateMsg, setUserCreateMsg] = useState('');
   const [userCreateErr, setUserCreateErr] = useState('');
@@ -89,14 +89,8 @@ export default function UsersPanel({
   }, [creatableRoles, newUserRole]);
 
   useEffect(() => {
-    if (activeDepartmentId) {
-      setNewUserDeptId(activeDepartmentId);
-    }
-  }, [activeDepartmentId]);
-
-  useEffect(() => {
     loadAllData();
-  }, [activeDepartmentId]);
+  }, [activeDepartmentId, profile?.department_id]);
 
   async function loadAllData() {
     const [
@@ -141,13 +135,11 @@ export default function UsersPanel({
     if (isAdmin) {
       setUsers(allProfs);
     } else {
-      const allowedDeptIds = new Set(accessibleDepartments.map((d) => d.id));
-      if (activeDepartmentId) allowedDeptIds.add(activeDepartmentId);
-
+      const ownDeptId = profile?.department_id || activeDepartmentId;
       const filtered = allProfs.filter((u) => {
         if (isAdminRole(u.role)) return false;
-        const uDepts = [u.department_id, ...(deptAccessMap[u.id] || [])].filter(Boolean);
-        return uDepts.some((dId) => allowedDeptIds.has(dId));
+        if (!ownDeptId) return false;
+        return u.department_id === ownDeptId;
       });
       setUsers(filtered);
     }
@@ -263,9 +255,11 @@ export default function UsersPanel({
     const cleanUsername = newUsername.trim().toLowerCase().replace(/\s+/g, '.');
     const cleanEmail =
       newEmail.trim().toLowerCase() || `${cleanUsername}@upoint.local`;
+
+    // Il CEO inserisce l'utente senza legarlo al reparto aperto: lo sceglierà nella scheda utente
     const targetDept = isAdmin
-      ? newUserDeptId || activeDepartmentId || null
-      : activeDepartmentId || profile.department_id || null;
+      ? null
+      : profile?.department_id || activeDepartmentId || null;
 
     if (newUserPassword.length < 6) {
       setUserCreateErr('La password iniziale deve avere almeno 6 caratteri.');
@@ -342,11 +336,16 @@ export default function UsersPanel({
       setNewUsername('');
       setNewEmail('');
       setNewUserPassword('');
-      setNewUserRole(creatableRoles[0] || 'Infermiere');
+      setNewUserRole(creatableRoles[0] || 'Medico');
       setUserCreateMsg(
-        `Profilo "${cleanFullName}" (${roleDisplayLabel(newUserRole)}) creato e attivato.`
+        isAdmin
+          ? `Utente "${cleanFullName}" inserito. Cliccalo nell'elenco per scegliere reparto, ruolo e DMT.`
+          : `Profilo "${cleanFullName}" (${roleDisplayLabel(newUserRole)}) creato nel tuo reparto.`
       );
       await loadAllData();
+      if (isAdmin && createdUserId) {
+        setSelectedUserId(createdUserId);
+      }
     } catch (err) {
       setUserCreateErr(err?.message || 'Errore imprevisto durante la creazione.');
     } finally {
@@ -602,8 +601,11 @@ export default function UsersPanel({
   const flaggableDepts = isAdmin ? departments : accessibleDepartments;
   const activeDmtBoards = dmtBoards.filter((b) => b.active);
   const selectedUser = users.find((u) => u.id === selectedUserId) || null;
+  const ownDeptName =
+    departments.find((d) => d.id === (profile?.department_id || activeDepartmentId))?.name ||
+    activeDeptName;
 
-  // --- VISTA DEDICATA SINGOLO UTENTE (UTILITY & SKILLS) ---
+  // --- VISTA DEDICATA SINGOLO UTENTE ---
   if (selectedUser) {
     const u = selectedUser;
     const draft = userDrafts[u.id] || {};
@@ -844,17 +846,17 @@ export default function UsersPanel({
           </form>
         )}
 
-        {/* RUOLO E REPARTO */}
+        {/* REPARTO E RUOLO */}
         {isAdmin ? (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <label className="up-label">
-              Reparto principale
+              Reparto assegnato
               <select
                 className="up-select"
                 value={effectiveUser.department_id || ''}
                 onChange={(e) => stageUserUpdate(u, { department_id: e.target.value || null })}
               >
-                <option value="">— Reparto —</option>
+                <option value="">— Seleziona reparto —</option>
                 {departments.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
@@ -919,7 +921,7 @@ export default function UsersPanel({
                 checked={isTargetPrimario}
                 onChange={(e) => stageUserUpdate(u, { can_efficiency: e.target.checked })}
               />
-              Flag Primario (solo Medico Master, 1 per reparto): abilita Efficientamento &amp; Promozioni
+              Flag Primario (solo Medico Master, 1 per reparto): abilita gestione reparto e ruoli
             </label>
             {!isTargetPrimario && otherPrimarioInDept && (
               <span className="up-muted" style={{ fontSize: 11, paddingLeft: 4 }}>
@@ -1070,7 +1072,18 @@ export default function UsersPanel({
       {creatableRoles.length > 0 && (
         <div className="up-card" style={{ borderColor: 'rgba(250, 204, 21, 0.35)' }}>
           <div className="patient-header">
-            <h3 style={{ margin: 0 }}>Nuovo Operatore — {activeDeptName}</h3>
+            <div>
+              <h3 style={{ margin: 0 }}>
+                {isAdmin ? 'Inserisci Nuovo Utente' : `Inserisci Personale — ${ownDeptName}`}
+              </h3>
+              <div className="up-muted" style={{ fontSize: 12, marginTop: 2 }}>
+                {isAdmin
+                  ? 'Inserimento indipendente dal reparto aperto: scegli poi il reparto nella scheda utente.'
+                  : isPrimario
+                  ? 'Puoi inserire e gestire persone solo nel tuo reparto.'
+                  : 'Puoi inserire solo utenti base (Medico o Infermiere) nel tuo reparto.'}
+              </div>
+            </div>
             <button
               type="button"
               className="up-btn outline"
@@ -1131,52 +1144,26 @@ export default function UsersPanel({
                 </label>
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: isAdmin ? '1fr 1fr' : '1fr',
-                  gap: 10,
-                }}
-              >
-                <label className="up-label">
-                  Ruolo iniziale
-                  <select
-                    className="up-select"
-                    value={newUserRole}
-                    onChange={(e) => setNewUserRole(e.target.value)}
-                  >
-                    {creatableRoles.map((r) => (
-                      <option key={r} value={r}>
-                        {roleDisplayLabel(r)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                {isAdmin && (
-                  <label className="up-label">
-                    Reparto assegnato
-                    <select
-                      className="up-select"
-                      value={newUserDeptId}
-                      onChange={(e) => setNewUserDeptId(e.target.value)}
-                    >
-                      <option value="">— Seleziona reparto —</option>
-                      {departments.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
+              <label className="up-label">
+                Ruolo iniziale
+                <select
+                  className="up-select"
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value)}
+                >
+                  {creatableRoles.map((r) => (
+                    <option key={r} value={r}>
+                      {roleDisplayLabel(r)}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               {userCreateErr && <div className="up-alert error">{userCreateErr}</div>}
               {userCreateMsg && <div className="up-alert success">{userCreateMsg}</div>}
 
               <button type="submit" className="up-btn primary full" disabled={creatingUser}>
-                {creatingUser ? 'Salvataggio...' : '✓ Salva e Conferma Nuovo Profilo'}
+                {creatingUser ? 'Salvataggio...' : '✓ Salva Nuovo Utente'}
               </button>
             </form>
           )}
@@ -1185,7 +1172,9 @@ export default function UsersPanel({
 
       <div className="up-card">
         <h3 style={{ marginTop: 0 }}>
-          {isAdmin ? `Utenti (${filteredSortedUsers.length})` : `Personale (${filteredSortedUsers.length})`}
+          {isAdmin
+            ? `Utenti (${filteredSortedUsers.length})`
+            : `Personale — ${ownDeptName} (${filteredSortedUsers.length})`}
         </h3>
 
         <input
