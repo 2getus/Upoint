@@ -9,6 +9,15 @@ const NURSE_ROLES = ['Infermiere', 'Infermiere Master'];
 const isAdminRole = (r) => r === 'CEO' || r === 'Admin';
 const roleDisplayLabel = (r) => (isAdminRole(r) ? 'Admin' : r);
 
+function extractSurname(fullName = '', username = '') {
+  const clean = String(fullName || '')
+    .replace(/^(dott\.?ssa|dott\.?|dr\.?ssa|dr\.?|prof\.?ssa|prof\.?|inf\.?)\s+/i, '')
+    .trim();
+  if (!clean) return String(username || '').toLowerCase();
+  const parts = clean.split(/\s+/);
+  return parts[parts.length - 1].toLowerCase();
+}
+
 export default function UsersPanel({
   profile,
   departments = [],
@@ -36,21 +45,13 @@ export default function UsersPanel({
   const [users, setUsers] = useState([]);
   const [userExtraDepts, setUserExtraDepts] = useState({});
   const [extraStats, setExtraStats] = useState([]);
-
-  // Gestione DMT ospedalieri
   const [dmtBoards, setDmtBoards] = useState([]);
   const [userDmtMap, setUserDmtMap] = useState({});
-  const [newDmtName, setNewDmtName] = useState('');
-  const [newDmtUrl, setNewDmtUrl] = useState('');
-  const [creatingDmt, setCreatingDmt] = useState(false);
-  const [editingDmtId, setEditingDmtId] = useState(null);
-  const [editDmtName, setEditDmtName] = useState('');
-  const [editDmtUrl, setEditDmtUrl] = useState('');
-  const [editDmtActive, setEditDmtActive] = useState(true);
-  const [savingDmtId, setSavingDmtId] = useState(null);
-  const [deletingDmtId, setDeletingDmtId] = useState(null);
-  const [dmtMsg, setDmtMsg] = useState('');
-  const [dmtErr, setDmtErr] = useState('');
+
+  // Ricerca per cognome + pagina utente selezionato
+  const [searchSurname, setSearchSurname] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState(null);
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   // Bozze modifiche profili
   const [userDrafts, setUserDrafts] = useState({});
@@ -167,125 +168,21 @@ export default function UsersPanel({
     }
   }
 
-  async function handleCreateDmtBoard(e) {
-    e.preventDefault();
-    if (!isAdmin) return;
-    setDmtMsg('');
-    setDmtErr('');
-
-    const cleanName = newDmtName.trim();
-    const cleanUrl = newDmtUrl.trim();
-    if (!cleanName || !cleanUrl) return;
-
-    const slug = cleanName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-
-    setCreatingDmt(true);
-    const { data, error } = await supabase
-      .from('dmt_boards')
-      .insert({
-        name: cleanName,
-        slug: slug || `dmt-${Date.now()}`,
-        checkin_url: cleanUrl,
-        active: true,
+  const filteredSortedUsers = useMemo(() => {
+    const q = searchSurname.trim().toLowerCase();
+    return [...users]
+      .filter((u) => {
+        if (!q) return true;
+        const surname = extractSurname(u.full_name, u.username);
+        const full = String(u.full_name || '').toLowerCase();
+        return surname.includes(q) || full.includes(q);
       })
-      .select()
-      .single();
-
-    setCreatingDmt(false);
-    if (error) {
-      setDmtErr(error.message || 'Impossibile creare il nuovo DMT.');
-      return;
-    }
-
-    setDmtBoards((prev) => [...prev, data].sort((a, b) => a.name.localeCompare(b.name)));
-    setNewDmtName('');
-    setNewDmtUrl('');
-    setDmtMsg(`DMT "${cleanName}" aggiunto! Ora puoi spuntarlo sotto ai medici.`);
-  }
-
-  function startEditDmtBoard(board) {
-    setEditingDmtId(board.id);
-    setEditDmtName(board.name || '');
-    setEditDmtUrl(board.checkin_url || '');
-    setEditDmtActive(Boolean(board.active));
-    setDmtMsg('');
-    setDmtErr('');
-  }
-
-  async function handleSaveDmtEdit(e, board) {
-    e.preventDefault();
-    if (!isAdmin) return;
-    setDmtMsg('');
-    setDmtErr('');
-
-    const cleanName = editDmtName.trim();
-    const cleanUrl = editDmtUrl.trim();
-    if (!cleanName || !cleanUrl) return;
-
-    setSavingDmtId(board.id);
-    const { data, error } = await supabase
-      .from('dmt_boards')
-      .update({
-        name: cleanName,
-        checkin_url: cleanUrl,
-        active: editDmtActive,
-      })
-      .eq('id', board.id)
-      .select()
-      .single();
-
-    setSavingDmtId(null);
-    if (error) {
-      setDmtErr(error.message || 'Errore durante il salvataggio del DMT.');
-      return;
-    }
-
-    setDmtBoards((prev) =>
-      prev
-        .map((item) => (item.id === board.id ? data : item))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    );
-    setEditingDmtId(null);
-    setDmtMsg(`DMT "${cleanName}" aggiornato correttamente.`);
-  }
-
-  async function handleDeleteDmtBoard(board) {
-    if (!isAdmin || !board?.id) return;
-    const ok = window.confirm(
-      `Eliminare definitivamente il DMT "${board.name}"? Verrà rimosso anche dagli accessi dei medici.`
-    );
-    if (!ok) return;
-
-    setDeletingDmtId(board.id);
-    setDmtMsg('');
-    setDmtErr('');
-
-    try {
-      await supabase.from('profile_dmt_boards').delete().eq('dmt_board_id', board.id);
-      const { error } = await supabase.from('dmt_boards').delete().eq('id', board.id);
-
-      if (error) {
-        setDmtErr(error.message || 'Impossibile eliminare il DMT.');
-        return;
-      }
-
-      setDmtBoards((prev) => prev.filter((item) => item.id !== board.id));
-      setUserDmtMap((prev) => {
-        const next = {};
-        Object.entries(prev).forEach(([uid, ids]) => {
-          next[uid] = ids.filter((id) => id !== board.id);
-        });
-        return next;
-      });
-      if (editingDmtId === board.id) setEditingDmtId(null);
-      setDmtMsg(`DMT "${board.name}" eliminato definitivamente.`);
-    } finally {
-      setDeletingDmtId(null);
-    }
-  }
+      .sort((a, b) =>
+        extractSurname(a.full_name, a.username).localeCompare(
+          extractSurname(b.full_name, b.username)
+        )
+      );
+  }, [users, searchSurname]);
 
   function startEditUserDetails(u) {
     setEditingUserId(u.id);
@@ -343,6 +240,7 @@ export default function UsersPanel({
       setUsers((prev) => prev.filter((item) => item.id !== targetUser.id));
       discardUserDraft(targetUser.id);
       setConfirmDeleteUserId(null);
+      setSelectedUserId(null);
       setUserEditMsg(
         `Utente "${targetUser.full_name || targetUser.username}" eliminato definitivamente.`
       );
@@ -446,7 +344,7 @@ export default function UsersPanel({
       setNewUserPassword('');
       setNewUserRole(creatableRoles[0] || 'Infermiere');
       setUserCreateMsg(
-        `Profilo "${cleanFullName}" (${roleDisplayLabel(newUserRole)}) creato e attivato. Può accedere con email "${cleanEmail}" (o username "${cleanUsername}") e la password impostata.`
+        `Profilo "${cleanFullName}" (${roleDisplayLabel(newUserRole)}) creato e attivato.`
       );
       await loadAllData();
     } catch (err) {
@@ -703,803 +601,636 @@ export default function UsersPanel({
 
   const flaggableDepts = isAdmin ? departments : accessibleDepartments;
   const activeDmtBoards = dmtBoards.filter((b) => b.active);
+  const selectedUser = users.find((u) => u.id === selectedUserId) || null;
 
-  return (
-    <div>
-      {isAdmin && (
-        <div className="up-card">
-          <h3 style={{ marginTop: 0 }}>Extra Slot</h3>
-          {extraStats.length === 0 ? (
-            <p className="up-muted">Nessun extra slot registrato.</p>
-          ) : (
-            extraStats.map((s) => (
-              <div
-                key={s.name}
-                className="patient-header"
-                style={{ padding: '6px 0', borderBottom: '1px solid #27272a' }}
-              >
-                <span>{s.name}</span>
-                <span className="tag extra">{s.count} extra</span>
-              </div>
-            ))
+  // --- VISTA DEDICATA SINGOLO UTENTE (UTILITY & SKILLS) ---
+  if (selectedUser) {
+    const u = selectedUser;
+    const draft = userDrafts[u.id] || {};
+    const effectiveUser = { ...u, ...draft };
+    const extraList = userExtraDrafts[u.id] ?? (userExtraDepts[u.id] || []);
+    const dmtList = userDmtDrafts[u.id] ?? (userDmtMap[u.id] || []);
+    const hasUnsavedChanges =
+      Boolean(userDrafts[u.id] && Object.keys(userDrafts[u.id]).length > 0) ||
+      Boolean(userExtraDrafts[u.id]) ||
+      Boolean(userDmtDrafts[u.id]);
+
+    const otherFlag = flaggableDepts.filter((d) => d.id !== effectiveUser.department_id);
+    const isMedicoMasterTarget = effectiveUser.role === 'Medico Master';
+    const isInfermiereMasterTarget = effectiveUser.role === 'Infermiere Master';
+    const isDoctorTarget = ['CEO', 'Admin', 'Medico Master', 'Medico'].includes(effectiveUser.role);
+    const isTargetPrimario = isMedicoMasterTarget && Boolean(effectiveUser.can_efficiency);
+    const isTargetCoordinator = isInfermiereMasterTarget && Boolean(effectiveUser.is_coordinator);
+
+    const otherPrimarioInDept = isMedicoMasterTarget
+      ? findOtherPrimarioInDept(effectiveUser.department_id, u.id)
+      : null;
+
+    const editableRoles = getEditableRolesForTarget(effectiveUser);
+    const canTogglePrimario = isAdmin && isMedicoMasterTarget;
+    const canToggleCoordinator = (isAdmin || isPrimario) && isInfermiereMasterTarget;
+    const canToggleDmt = (isAdmin || isPrimario) && isDoctorTarget && activeDmtBoards.length > 0;
+    const canEditProfileData = isAdmin || isPrimario || u.id === profile.id;
+    const isEditingThis = editingUserId === u.id;
+    const isConfirmingDelete = confirmDeleteUserId === u.id;
+
+    return (
+      <div className="up-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="up-btn outline"
+            style={{ padding: '6px 12px', fontSize: 13 }}
+            onClick={() => {
+              setSelectedUserId(null);
+              setEditingUserId(null);
+              setConfirmDeleteUserId(null);
+              setUserEditMsg('');
+              setUserEditErr('');
+            }}
+          >
+            ← Torna all'elenco utenti
+          </button>
+
+          {isAdmin && (
+            <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={!!effectiveUser.active}
+                onChange={(e) => stageUserUpdate(u, { active: e.target.checked })}
+              />
+              Utente attivo
+            </label>
           )}
         </div>
-      )}
 
-      {isAdmin && (
-        <div className="up-card" style={{ borderColor: 'rgba(250, 204, 21, 0.35)' }}>
-          <h3 style={{ marginTop: 0 }}>DMT Ospedalieri ({dmtBoards.length})</h3>
-          <p className="up-muted" style={{ fontSize: 12, marginTop: -4 }}>
-            Aggiungi, modifica o rimuovi i Board Multidisciplinari: quelli attivi appaiono come spunte sotto ai medici.
-          </p>
-          <form onSubmit={handleCreateDmtBoard} className="up-form">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <label className="up-label">
-                Nome DMT
-                <input
-                  className="up-input"
-                  placeholder="es. DMT Senologico"
-                  value={newDmtName}
-                  onChange={(e) => setNewDmtName(e.target.value)}
-                  required
-                />
-              </label>
-              <label className="up-label">
-                URL Check-in DMT
-                <input
-                  type="url"
-                  className="up-input"
-                  placeholder="https://.../checkin.html"
-                  value={newDmtUrl}
-                  onChange={(e) => setNewDmtUrl(e.target.value)}
-                  required
-                />
-              </label>
-            </div>
-            {dmtErr && <div className="up-alert error">{dmtErr}</div>}
-            {dmtMsg && <div className="up-alert success">{dmtMsg}</div>}
-            <button type="submit" className="up-btn gold full" disabled={creatingDmt}>
-              {creatingDmt ? 'Salvataggio...' : '+ Aggiungi DMT Ospedaliero'}
-            </button>
-          </form>
-
-          {dmtBoards.length > 0 && (
-            <div
-              style={{
-                marginTop: 14,
-                paddingTop: 12,
-                borderTop: '1px solid #27272a',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-              }}
-            >
-              {dmtBoards.map((board) => {
-                const isEditingDmt = editingDmtId === board.id;
-                return (
-                  <div
-                    key={board.id}
+        <div style={{ borderBottom: '1px solid #27272a', paddingBottom: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+            <div>
+              <h3 style={{ margin: 0 }}>{effectiveUser.full_name || effectiveUser.username}</h3>
+              <div className="up-muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                {effectiveUser.username} • {roleDisplayLabel(effectiveUser.role)}
+                {effectiveUser.email ? ` • ${effectiveUser.email}` : ''}
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                {isTargetPrimario && (
+                  <span
+                    className="tag"
                     style={{
-                      padding: 10,
-                      borderRadius: 10,
-                      background: '#18181d',
-                      border: '1px solid #27272a',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8,
+                      background: 'rgba(250, 204, 21, 0.16)',
+                      color: '#facc15',
+                      border: '1px solid rgba(250, 204, 21, 0.4)',
                     }}
                   >
-                    <div className="patient-header" style={{ gap: 8 }}>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <strong>{board.name}</strong>
-                          <span
-                            className="tag"
-                            style={{
-                              background: board.active
-                                ? 'rgba(34, 197, 94, 0.16)'
-                                : 'rgba(161, 161, 170, 0.16)',
-                              color: board.active ? '#86efac' : '#a1a1aa',
-                            }}
-                          >
-                            {board.active ? 'Attivo' : 'Disattivato'}
-                          </span>
-                        </div>
-                        <div
-                          className="up-muted"
-                          style={{
-                            fontSize: 12,
-                            wordBreak: 'break-all',
-                            marginTop: 2,
-                          }}
-                        >
-                          {board.checkin_url}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                        <button
-                          type="button"
-                          className="up-btn outline"
-                          style={{ padding: '5px 10px', fontSize: 12 }}
-                          onClick={() =>
-                            isEditingDmt ? setEditingDmtId(null) : startEditDmtBoard(board)
-                          }
-                        >
-                          {isEditingDmt ? 'Chiudi' : 'Modifica'}
-                        </button>
-                        <button
-                          type="button"
-                          className="up-btn outline"
-                          style={{
-                            padding: '5px 10px',
-                            fontSize: 12,
-                            color: '#fca5a5',
-                            borderColor: 'rgba(248, 113, 113, 0.45)',
-                          }}
-                          disabled={deletingDmtId === board.id}
-                          onClick={() => handleDeleteDmtBoard(board)}
-                        >
-                          {deletingDmtId === board.id ? '...' : 'Elimina'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {isEditingDmt && (
-                      <form
-                        onSubmit={(e) => handleSaveDmtEdit(e, board)}
-                        className="up-form"
-                        style={{
-                          paddingTop: 8,
-                          borderTop: '1px solid #27272a',
-                        }}
-                      >
-                        <label className="up-label">
-                          Nome DMT
-                          <input
-                            className="up-input"
-                            value={editDmtName}
-                            onChange={(e) => setEditDmtName(e.target.value)}
-                            required
-                          />
-                        </label>
-                        <label className="up-label">
-                          URL Check-in DMT
-                          <input
-                            type="url"
-                            className="up-input"
-                            value={editDmtUrl}
-                            onChange={(e) => setEditDmtUrl(e.target.value)}
-                            required
-                          />
-                        </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                          <input
-                            type="checkbox"
-                            checked={editDmtActive}
-                            onChange={(e) => setEditDmtActive(e.target.checked)}
-                          />
-                          DMT attivo (visibile ai medici abilitati)
-                        </label>
-                        <div style={{ display: 'flex', gap: 8 }}>
-                          <button
-                            type="submit"
-                            className="up-btn primary"
-                            style={{ padding: '6px 12px', fontSize: 12 }}
-                            disabled={savingDmtId === board.id}
-                          >
-                            {savingDmtId === board.id ? 'Salvataggio...' : '✓ Salva modifiche DMT'}
-                          </button>
-                          <button
-                            type="button"
-                            className="up-btn outline"
-                            style={{ padding: '6px 12px', fontSize: 12 }}
-                            onClick={() => setEditingDmtId(null)}
-                          >
-                            Annulla
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                  </div>
-                );
-              })}
+                    Primario
+                  </span>
+                )}
+                {isTargetCoordinator && (
+                  <span
+                    className="tag"
+                    style={{
+                      background: 'rgba(56, 189, 248, 0.16)',
+                      color: '#7dd3fc',
+                      border: '1px solid rgba(56, 189, 248, 0.4)',
+                    }}
+                  >
+                    Coordinatore
+                  </span>
+                )}
+                {hasUnsavedChanges && (
+                  <span
+                    className="tag"
+                    style={{
+                      background: 'rgba(249, 115, 22, 0.2)',
+                      color: '#fdba74',
+                      border: '1px solid rgba(249, 115, 22, 0.45)',
+                    }}
+                  >
+                    Modifiche da confermare
+                  </span>
+                )}
+              </div>
             </div>
-          )}
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              {canEditProfileData && (
+                <button
+                  type="button"
+                  className="up-btn outline"
+                  style={{ padding: '6px 10px', fontSize: 12 }}
+                  onClick={() =>
+                    isEditingThis ? setEditingUserId(null) : startEditUserDetails(effectiveUser)
+                  }
+                >
+                  {isEditingThis ? 'Chiudi dati' : 'Modifica anagrafica'}
+                </button>
+              )}
+              {isAdmin && u.id !== profile.id && (
+                <button
+                  type="button"
+                  className="up-btn outline"
+                  style={{
+                    padding: '6px 10px',
+                    fontSize: 12,
+                    color: '#fca5a5',
+                    borderColor: 'rgba(248, 113, 113, 0.45)',
+                  }}
+                  onClick={() => setConfirmDeleteUserId(isConfirmingDelete ? null : u.id)}
+                >
+                  Elimina
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {userEditErr && <div className="up-alert error">{userEditErr}</div>}
+        {userEditMsg && <div className="up-alert success">{userEditMsg}</div>}
+
+        {isConfirmingDelete && isAdmin && (
+          <div
+            style={{
+              padding: 10,
+              borderRadius: 10,
+              background: 'rgba(127, 29, 29, 0.35)',
+              border: '1px solid rgba(248, 113, 113, 0.6)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{ fontSize: 13, color: '#fecaca' }}>
+              <strong>Confermi l’eliminazione definitiva</strong> dell’utente{' '}
+              <strong>{u.full_name || u.username}</strong>?
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="up-btn danger"
+                style={{ padding: '6px 12px', fontSize: 12 }}
+                disabled={deletingUserId === u.id}
+                onClick={() => handleDeleteUserConfirmed(u)}
+              >
+                {deletingUserId === u.id ? 'Eliminazione...' : '✓ Sì, elimina definitivamente'}
+              </button>
+              <button
+                type="button"
+                className="up-btn outline"
+                style={{ padding: '6px 12px', fontSize: 12 }}
+                disabled={deletingUserId === u.id}
+                onClick={() => setConfirmDeleteUserId(null)}
+              >
+                Annulla
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isEditingThis && (
+          <form
+            onSubmit={(e) => saveUserDetails(e, u)}
+            className="up-form"
+            style={{
+              padding: 10,
+              borderRadius: 10,
+              background: '#18181d',
+              border: '1px solid #27272a',
+            }}
+          >
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <label className="up-label">
+                Nome e Cognome
+                <input
+                  className="up-input"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="up-label">
+                Username
+                <input
+                  className="up-input"
+                  value={editUsername}
+                  onChange={(e) => setEditUsername(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+            <label className="up-label">
+              Email
+              <input
+                type="email"
+                className="up-input"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+              />
+            </label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="submit" className="up-btn primary" style={{ padding: '6px 12px', fontSize: 12 }}>
+                ✓ Salva anagrafica
+              </button>
+              <button
+                type="button"
+                className="up-btn outline"
+                style={{ padding: '6px 12px', fontSize: 12 }}
+                onClick={() => setEditingUserId(null)}
+              >
+                Annulla
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* RUOLO E REPARTO */}
+        {isAdmin ? (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <label className="up-label">
+              Reparto principale
+              <select
+                className="up-select"
+                value={effectiveUser.department_id || ''}
+                onChange={(e) => stageUserUpdate(u, { department_id: e.target.value || null })}
+              >
+                <option value="">— Reparto —</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="up-label">
+              Ruolo / Qualifica
+              <select
+                className="up-select"
+                value={effectiveUser.role || 'Medico'}
+                onChange={(e) => stageUserUpdate(u, { role: e.target.value })}
+              >
+                {ALL_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {roleDisplayLabel(r)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ) : editableRoles ? (
+          <label className="up-label">
+            Qualifica / Promozione
+            <select
+              className="up-select"
+              value={effectiveUser.role}
+              onChange={(e) => stageUserUpdate(u, { role: e.target.value })}
+            >
+              {editableRoles.map((r) => (
+                <option key={r} value={r}>
+                  {roleDisplayLabel(r)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        {/* UTILITY & SKILLS */}
+        {canTogglePrimario && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 13,
+                fontWeight: 600,
+                padding: '10px',
+                borderRadius: 10,
+                background: isTargetPrimario ? 'rgba(250, 204, 21, 0.1)' : '#18181d',
+                border: isTargetPrimario
+                  ? '1px solid rgba(250, 204, 21, 0.4)'
+                  : '1px solid #27272a',
+                color: isTargetPrimario ? '#fde047' : '#d4d4d8',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={isTargetPrimario}
+                onChange={(e) => stageUserUpdate(u, { can_efficiency: e.target.checked })}
+              />
+              Flag Primario (solo Medico Master, 1 per reparto): abilita Efficientamento &amp; Promozioni
+            </label>
+            {!isTargetPrimario && otherPrimarioInDept && (
+              <span className="up-muted" style={{ fontSize: 11, paddingLeft: 4 }}>
+                Primario attuale del reparto:{' '}
+                <strong>{otherPrimarioInDept.full_name || otherPrimarioInDept.username}</strong>
+              </span>
+            )}
+          </div>
+        )}
+
+        {canToggleCoordinator && (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 13,
+              fontWeight: 600,
+              padding: '10px',
+              borderRadius: 10,
+              background: isTargetCoordinator ? 'rgba(56, 189, 248, 0.1)' : '#18181d',
+              border: isTargetCoordinator
+                ? '1px solid rgba(56, 189, 248, 0.4)'
+                : '1px solid #27272a',
+              color: isTargetCoordinator ? '#7dd3fc' : '#d4d4d8',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={isTargetCoordinator}
+              onChange={(e) => stageUserUpdate(u, { is_coordinator: e.target.checked })}
+            />
+            Flag Coordinatore (solo Infermiere Master)
+          </label>
+        )}
+
+        {canToggleDmt && (
+          <div
+            style={{
+              background: '#18181d',
+              padding: 10,
+              borderRadius: 10,
+              border: '1px solid rgba(250, 204, 21, 0.3)',
+            }}
+          >
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#fde047', display: 'block', marginBottom: 8 }}>
+              Accesso DMT (Board Multidisciplinari):
+            </span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+              {activeDmtBoards.map((board) => (
+                <label
+                  key={board.id}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={dmtList.includes(board.id)}
+                    onChange={() => stageUserDmt(u.id, board.id)}
+                  />
+                  {board.name}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(isAdmin || isPrimario) && otherFlag.length > 0 && !isAdminRole(effectiveUser.role) && (
+          <div
+            style={{
+              background: '#18181d',
+              padding: 10,
+              borderRadius: 10,
+              border: '1px solid #27272a',
+            }}
+          >
+            <span className="up-muted" style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>
+              Accesso aggiuntivo ad altri reparti:
+            </span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+              {otherFlag.map((d) => (
+                <label
+                  key={d.id}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={extraList.includes(d.id)}
+                    onChange={() => stageUserExtraDept(u.id, d.id)}
+                  />
+                  {d.name}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {hasUnsavedChanges && (
+          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+            <button
+              type="button"
+              className="up-btn primary"
+              style={{ flex: 1, padding: '10px 14px', fontSize: 13.5 }}
+              disabled={savingUserId === u.id}
+              onClick={() => confirmUserProfileSave(u)}
+            >
+              {savingUserId === u.id ? 'Salvataggio...' : '✓ Salva / Conferma modifiche profilo'}
+            </button>
+            <button
+              type="button"
+              className="up-btn outline"
+              style={{ padding: '10px 14px', fontSize: 13.5 }}
+              disabled={savingUserId === u.id}
+              onClick={() => discardUserDraft(u.id)}
+            >
+              Annulla
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // --- VISTA ELENCO PULITO CON RICERCA PER COGNOME ---
+  return (
+    <div>
+      {isAdmin && extraStats.length > 0 && (
+        <div className="up-card">
+          <h3 style={{ marginTop: 0 }}>Extra Slot</h3>
+          {extraStats.map((s) => (
+            <div
+              key={s.name}
+              className="patient-header"
+              style={{ padding: '6px 0', borderBottom: '1px solid #27272a' }}
+            >
+              <span>{s.name}</span>
+              <span className="tag extra">{s.count} extra</span>
+            </div>
+          ))}
         </div>
       )}
 
       {creatableRoles.length > 0 && (
         <div className="up-card" style={{ borderColor: 'rgba(250, 204, 21, 0.35)' }}>
-          <h3 style={{ marginTop: 0 }}>Inserisci Nuovo Operatore — {activeDeptName}</h3>
-          <form onSubmit={handleCreateUser} className="up-form">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <label className="up-label">
-                Nome e Cognome *
-                <input
-                  className="up-input"
-                  placeholder="es. Dott. Mario Rossi"
-                  value={newFullName}
-                  onChange={(e) => setNewFullName(e.target.value)}
-                  required
-                />
-              </label>
-              <label className="up-label">
-                Username *
-                <input
-                  className="up-input"
-                  placeholder="es. mario.rossi"
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  required
-                />
-              </label>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <label className="up-label">
-                Email *
-                <input
-                  type="email"
-                  className="up-input"
-                  placeholder="es. mario.rossi@ospedale.it"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  required
-                />
-              </label>
-              <label className="up-label">
-                Password iniziale *
-                <input
-                  type="password"
-                  className="up-input"
-                  placeholder="Minimo 6 caratteri"
-                  value={newUserPassword}
-                  onChange={(e) => setNewUserPassword(e.target.value)}
-                  required
-                />
-              </label>
-            </div>
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: isAdmin ? '1fr 1fr' : '1fr',
-                gap: 10,
-              }}
+          <div className="patient-header">
+            <h3 style={{ margin: 0 }}>Nuovo Operatore — {activeDeptName}</h3>
+            <button
+              type="button"
+              className="up-btn outline"
+              style={{ padding: '5px 10px', fontSize: 12 }}
+              onClick={() => setShowCreateForm((v) => !v)}
             >
-              <label className="up-label">
-                Ruolo iniziale
-                <select
-                  className="up-select"
-                  value={newUserRole}
-                  onChange={(e) => setNewUserRole(e.target.value)}
-                >
-                  {creatableRoles.map((r) => (
-                    <option key={r} value={r}>
-                      {roleDisplayLabel(r)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {showCreateForm ? 'Chiudi' : '+ Nuovo'}
+            </button>
+          </div>
 
-              {isAdmin && (
+          {showCreateForm && (
+            <form onSubmit={handleCreateUser} className="up-form" style={{ marginTop: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <label className="up-label">
-                  Reparto assegnato
+                  Nome e Cognome *
+                  <input
+                    className="up-input"
+                    placeholder="es. Dott. Mario Rossi"
+                    value={newFullName}
+                    onChange={(e) => setNewFullName(e.target.value)}
+                    required
+                  />
+                </label>
+                <label className="up-label">
+                  Username *
+                  <input
+                    className="up-input"
+                    placeholder="es. mario.rossi"
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    required
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label className="up-label">
+                  Email *
+                  <input
+                    type="email"
+                    className="up-input"
+                    placeholder="es. mario.rossi@ospedale.it"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    required
+                  />
+                </label>
+                <label className="up-label">
+                  Password iniziale *
+                  <input
+                    type="password"
+                    className="up-input"
+                    placeholder="Minimo 6 caratteri"
+                    value={newUserPassword}
+                    onChange={(e) => setNewUserPassword(e.target.value)}
+                    required
+                  />
+                </label>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: isAdmin ? '1fr 1fr' : '1fr',
+                  gap: 10,
+                }}
+              >
+                <label className="up-label">
+                  Ruolo iniziale
                   <select
                     className="up-select"
-                    value={newUserDeptId}
-                    onChange={(e) => setNewUserDeptId(e.target.value)}
+                    value={newUserRole}
+                    onChange={(e) => setNewUserRole(e.target.value)}
                   >
-                    <option value="">— Seleziona reparto —</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
+                    {creatableRoles.map((r) => (
+                      <option key={r} value={r}>
+                        {roleDisplayLabel(r)}
                       </option>
                     ))}
                   </select>
                 </label>
-              )}
-            </div>
 
-            {userCreateErr && <div className="up-alert error">{userCreateErr}</div>}
-            {userCreateMsg && <div className="up-alert success">{userCreateMsg}</div>}
+                {isAdmin && (
+                  <label className="up-label">
+                    Reparto assegnato
+                    <select
+                      className="up-select"
+                      value={newUserDeptId}
+                      onChange={(e) => setNewUserDeptId(e.target.value)}
+                    >
+                      <option value="">— Seleziona reparto —</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
 
-            <button type="submit" className="up-btn primary full" disabled={creatingUser}>
-              {creatingUser ? 'Salvataggio profilo in corso...' : '✓ Salva e Conferma Nuovo Profilo'}
-            </button>
-          </form>
+              {userCreateErr && <div className="up-alert error">{userCreateErr}</div>}
+              {userCreateMsg && <div className="up-alert success">{userCreateMsg}</div>}
+
+              <button type="submit" className="up-btn primary full" disabled={creatingUser}>
+                {creatingUser ? 'Salvataggio...' : '✓ Salva e Conferma Nuovo Profilo'}
+              </button>
+            </form>
+          )}
         </div>
       )}
 
       <div className="up-card">
         <h3 style={{ marginTop: 0 }}>
-          {isAdmin
-            ? `Utenti, Ruoli & Flag (${users.length})`
-            : isPrimario
-            ? `Personale & Promozioni Master / Coordinatore (${users.length})`
-            : isCoordinator
-            ? `Personale & Autenticazione Infermieri Master (${users.length})`
-            : `Personale del Reparto (${users.length})`}
+          {isAdmin ? `Utenti (${filteredSortedUsers.length})` : `Personale (${filteredSortedUsers.length})`}
         </h3>
 
-        {userEditErr && (
-          <div className="up-alert error" style={{ marginBottom: 10 }}>
-            {userEditErr}
-          </div>
-        )}
+        <input
+          type="search"
+          className="up-input"
+          placeholder="Cerca per cognome..."
+          value={searchSurname}
+          onChange={(e) => setSearchSurname(e.target.value)}
+          style={{ marginBottom: 12 }}
+        />
+
         {userEditMsg && (
           <div className="up-alert success" style={{ marginBottom: 10 }}>
             {userEditMsg}
           </div>
         )}
 
-        {users.map((u) => {
-          const draft = userDrafts[u.id] || {};
-          const effectiveUser = { ...u, ...draft };
-          const extraList = userExtraDrafts[u.id] ?? (userExtraDepts[u.id] || []);
-          const dmtList = userDmtDrafts[u.id] ?? (userDmtMap[u.id] || []);
-          const hasUnsavedChanges =
-            Boolean(userDrafts[u.id] && Object.keys(userDrafts[u.id]).length > 0) ||
-            Boolean(userExtraDrafts[u.id]) ||
-            Boolean(userDmtDrafts[u.id]);
-
-          const otherFlag = flaggableDepts.filter((d) => d.id !== effectiveUser.department_id);
-          const isMedicoMasterTarget = effectiveUser.role === 'Medico Master';
-          const isInfermiereMasterTarget = effectiveUser.role === 'Infermiere Master';
-          const isDoctorTarget = ['CEO', 'Admin', 'Medico Master', 'Medico'].includes(
-            effectiveUser.role
-          );
-          const isTargetPrimario =
-            isMedicoMasterTarget && Boolean(effectiveUser.can_efficiency);
-          const isTargetCoordinator =
-            isInfermiereMasterTarget && Boolean(effectiveUser.is_coordinator);
-
-          const otherPrimarioInDept = isMedicoMasterTarget
-            ? findOtherPrimarioInDept(effectiveUser.department_id, u.id)
-            : null;
-
-          const editableRoles = getEditableRolesForTarget(effectiveUser);
-          const canTogglePrimario = isAdmin && isMedicoMasterTarget;
-          const canToggleCoordinator = (isAdmin || isPrimario) && isInfermiereMasterTarget;
-          const canToggleDmt = (isAdmin || isPrimario) && isDoctorTarget && activeDmtBoards.length > 0;
-          const canEditProfileData = isAdmin || isPrimario || u.id === profile.id;
-          const isEditingThis = editingUserId === u.id;
-          const isConfirmingDelete = confirmDeleteUserId === u.id;
-
-          return (
-            <div
-              key={u.id}
-              style={{
-                padding: '12px',
-                marginBottom: 8,
-                borderRadius: 12,
-                background: isConfirmingDelete
-                  ? 'rgba(239, 68, 68, 0.08)'
-                  : hasUnsavedChanges
-                  ? 'rgba(250, 204, 21, 0.05)'
-                  : 'transparent',
-                border: isConfirmingDelete
-                  ? '1px solid rgba(248, 113, 113, 0.55)'
-                  : hasUnsavedChanges
-                  ? '1px solid rgba(250, 204, 21, 0.45)'
-                  : '1px solid #27272a',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-              }}
-            >
-              <div className="patient-header">
-                <div>
-                  <strong>{effectiveUser.full_name || effectiveUser.username}</strong>
-                  {isTargetPrimario && (
-                    <span
-                      className="tag"
-                      style={{
-                        marginLeft: 8,
-                        background: 'rgba(250, 204, 21, 0.16)',
-                        color: '#facc15',
-                        border: '1px solid rgba(250, 204, 21, 0.4)',
-                      }}
-                    >
-                      Primario
-                    </span>
-                  )}
-                  {isTargetCoordinator && (
-                    <span
-                      className="tag"
-                      style={{
-                        marginLeft: 8,
-                        background: 'rgba(56, 189, 248, 0.16)',
-                        color: '#7dd3fc',
-                        border: '1px solid rgba(56, 189, 248, 0.4)',
-                      }}
-                    >
-                      Coordinatore
-                    </span>
-                  )}
-                  {hasUnsavedChanges && (
-                    <span
-                      className="tag"
-                      style={{
-                        marginLeft: 8,
-                        background: 'rgba(249, 115, 22, 0.2)',
-                        color: '#fdba74',
-                        border: '1px solid rgba(249, 115, 22, 0.45)',
-                      }}
-                    >
-                      Da confermare
-                    </span>
-                  )}
-                  <div className="up-muted" style={{ fontSize: 12 }}>
-                    {effectiveUser.username} • {roleDisplayLabel(effectiveUser.role)}
-                    {effectiveUser.email ? ` • ${effectiveUser.email}` : ''}
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  {canEditProfileData && (
-                    <button
-                      type="button"
-                      className="up-btn outline"
-                      style={{ padding: '5px 10px', fontSize: 12 }}
-                      onClick={() =>
-                        isEditingThis ? setEditingUserId(null) : startEditUserDetails(effectiveUser)
-                      }
-                    >
-                      {isEditingThis ? 'Chiudi' : 'Modifica dati'}
-                    </button>
-                  )}
-                  {isAdmin && u.id !== profile.id && (
-                    <button
-                      type="button"
-                      className="up-btn outline"
-                      style={{
-                        padding: '5px 10px',
-                        fontSize: 12,
-                        color: '#fca5a5',
-                        borderColor: 'rgba(248, 113, 113, 0.45)',
-                      }}
-                      onClick={() =>
-                        setConfirmDeleteUserId(isConfirmingDelete ? null : u.id)
-                      }
-                    >
-                      Elimina
-                    </button>
-                  )}
-                  {isAdmin && (
-                    <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <input
-                        type="checkbox"
-                        checked={!!effectiveUser.active}
-                        onChange={(e) => stageUserUpdate(u, { active: e.target.checked })}
-                      />
-                      Attivo
-                    </label>
-                  )}
-                </div>
-              </div>
-
-              {isConfirmingDelete && isAdmin && (
-                <div
-                  style={{
-                    padding: 10,
-                    borderRadius: 10,
-                    background: 'rgba(127, 29, 29, 0.35)',
-                    border: '1px solid rgba(248, 113, 113, 0.6)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                  }}
-                >
-                  <div style={{ fontSize: 13, color: '#fecaca' }}>
-                    <strong>Confermi l’eliminazione definitiva</strong> dell’utente{' '}
-                    <strong>{u.full_name || u.username}</strong> ({u.email || u.username})?
-                  </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      type="button"
-                      className="up-btn danger"
-                      style={{ padding: '6px 12px', fontSize: 12 }}
-                      disabled={deletingUserId === u.id}
-                      onClick={() => handleDeleteUserConfirmed(u)}
-                    >
-                      {deletingUserId === u.id
-                        ? 'Eliminazione in corso...'
-                        : '✓ Sì, elimina definitivamente utente'}
-                    </button>
-                    <button
-                      type="button"
-                      className="up-btn outline"
-                      style={{ padding: '6px 12px', fontSize: 12 }}
-                      disabled={deletingUserId === u.id}
-                      onClick={() => setConfirmDeleteUserId(null)}
-                    >
-                      Annulla
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {isEditingThis && (
-                <form
-                  onSubmit={(e) => saveUserDetails(e, u)}
-                  className="up-form"
-                  style={{
-                    padding: 10,
-                    borderRadius: 10,
-                    background: '#18181d',
-                    border: '1px solid #27272a',
-                  }}
-                >
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    <label className="up-label">
-                      Nome e Cognome
-                      <input
-                        className="up-input"
-                        value={editFullName}
-                        onChange={(e) => setEditFullName(e.target.value)}
-                        required
-                      />
-                    </label>
-                    <label className="up-label">
-                      Username
-                      <input
-                        className="up-input"
-                        value={editUsername}
-                        onChange={(e) => setEditUsername(e.target.value)}
-                        required
-                      />
-                    </label>
-                  </div>
-                  <label className="up-label">
-                    Email
-                    <input
-                      type="email"
-                      className="up-input"
-                      value={editEmail}
-                      onChange={(e) => setEditEmail(e.target.value)}
-                    />
-                  </label>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      type="submit"
-                      className="up-btn primary"
-                      style={{ padding: '6px 12px', fontSize: 12 }}
-                    >
-                      ✓ Salva e Conferma dati
-                    </button>
-                    <button
-                      type="button"
-                      className="up-btn outline"
-                      style={{ padding: '6px 12px', fontSize: 12 }}
-                      onClick={() => setEditingUserId(null)}
-                    >
-                      Annulla
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {canTogglePrimario && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      fontSize: 13,
-                      fontWeight: 600,
-                      padding: '8px 10px',
-                      borderRadius: 10,
-                      background: isTargetPrimario ? 'rgba(250, 204, 21, 0.1)' : '#18181d',
-                      border: isTargetPrimario
-                        ? '1px solid rgba(250, 204, 21, 0.4)'
-                        : '1px solid #27272a',
-                      color: isTargetPrimario ? '#fde047' : '#d4d4d8',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isTargetPrimario}
-                      onChange={(e) => stageUserUpdate(u, { can_efficiency: e.target.checked })}
-                    />
-                    Flag Primario (solo Medico Master, 1 per reparto): abilita Efficientamento &amp; Promozioni
-                  </label>
-                  {!isTargetPrimario && otherPrimarioInDept && (
-                    <span className="up-muted" style={{ fontSize: 11, paddingLeft: 4 }}>
-                      Primario attuale di questo reparto:{' '}
-                      <strong>{otherPrimarioInDept.full_name || otherPrimarioInDept.username}</strong>{' '}
-                      (se selezioni qui, il flag verrà trasferito automaticamente).
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {canToggleCoordinator && (
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    padding: '8px 10px',
-                    borderRadius: 10,
-                    background: isTargetCoordinator ? 'rgba(56, 189, 248, 0.1)' : '#18181d',
-                    border: isTargetCoordinator
-                      ? '1px solid rgba(56, 189, 248, 0.4)'
-                      : '1px solid #27272a',
-                    color: isTargetCoordinator ? '#7dd3fc' : '#d4d4d8',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={isTargetCoordinator}
-                    onChange={(e) => stageUserUpdate(u, { is_coordinator: e.target.checked })}
-                  />
-                  Flag Coordinatore (solo Infermiere Master): abilita inserimento infermieri e autenticazione Infermieri Master
-                </label>
-              )}
-
-              {canToggleDmt && (
-                <div
-                  style={{
-                    background: '#18181d',
-                    padding: 8,
-                    borderRadius: 10,
-                    border: '1px solid rgba(250, 204, 21, 0.3)',
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      color: '#fde047',
-                      display: 'block',
-                      marginBottom: 6,
-                    }}
-                  >
-                    Accesso DMT (Board Multidisciplinari):
-                  </span>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                    {activeDmtBoards.map((board) => (
-                      <label
-                        key={board.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: 12.5,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={dmtList.includes(board.id)}
-                          onChange={() => stageUserDmt(u.id, board.id)}
-                        />
-                        {board.name}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {isAdmin ? (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <select
-                    className="up-select"
-                    value={effectiveUser.department_id || ''}
-                    onChange={(e) =>
-                      stageUserUpdate(u, { department_id: e.target.value || null })
-                    }
-                  >
-                    <option value="">— Reparto —</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="up-select"
-                    value={effectiveUser.role || 'Medico'}
-                    onChange={(e) => stageUserUpdate(u, { role: e.target.value })}
-                  >
-                    {ALL_ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {roleDisplayLabel(r)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : editableRoles ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="up-muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                    Qualifica / Promozione:
-                  </span>
-                  <select
-                    className="up-select"
-                    style={{ flex: 1 }}
-                    value={effectiveUser.role}
-                    onChange={(e) => stageUserUpdate(u, { role: e.target.value })}
-                  >
-                    {editableRoles.map((r) => (
-                      <option key={r} value={r}>
-                        {roleDisplayLabel(r)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-
-              {(isAdmin || isPrimario) && otherFlag.length > 0 && !isAdminRole(effectiveUser.role) && (
-                <div
-                  style={{
-                    background: '#18181d',
-                    padding: 8,
-                    borderRadius: 10,
-                    border: '1px solid #27272a',
-                  }}
-                >
-                  <span
-                    className="up-muted"
-                    style={{ fontSize: 11, display: 'block', marginBottom: 4 }}
-                  >
-                    Accesso aggiuntivo ad altri reparti:
-                  </span>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                    {otherFlag.map((d) => (
-                      <label
-                        key={d.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: 12,
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={extraList.includes(d.id)}
-                          onChange={() => stageUserExtraDept(u.id, d.id)}
-                        />
-                        {d.name}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {hasUnsavedChanges && (
-                <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                  <button
-                    type="button"
-                    className="up-btn primary"
-                    style={{ flex: 1, padding: '8px 12px', fontSize: 13 }}
-                    disabled={savingUserId === u.id}
-                    onClick={() => confirmUserProfileSave(u)}
-                  >
-                    {savingUserId === u.id
-                      ? 'Conferma in corso...'
-                      : '✓ Salva / Conferma modifiche profilo'}
-                  </button>
-                  <button
-                    type="button"
-                    className="up-btn outline"
-                    style={{ padding: '8px 12px', fontSize: 13 }}
-                    disabled={savingUserId === u.id}
-                    onClick={() => discardUserDraft(u.id)}
-                  >
-                    Annulla
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {filteredSortedUsers.length === 0 ? (
+          <p className="up-muted">Nessun utente trovato con questo cognome.</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {filteredSortedUsers.map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => {
+                  setSelectedUserId(u.id);
+                  setUserEditMsg('');
+                  setUserEditErr('');
+                }}
+                style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: '#18181d',
+                  border: '1px solid #27272a',
+                  color: '#f4f4f5',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                  fontSize: 14,
+                  fontWeight: 600,
+                }}
+              >
+                <span>{u.full_name || u.username}</span>
+                <span style={{ color: '#a1a1aa', fontSize: 16 }}>›</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
