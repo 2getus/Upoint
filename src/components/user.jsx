@@ -43,6 +43,12 @@ export default function UsersPanel({
   const [newDmtName, setNewDmtName] = useState('');
   const [newDmtUrl, setNewDmtUrl] = useState('');
   const [creatingDmt, setCreatingDmt] = useState(false);
+  const [editingDmtId, setEditingDmtId] = useState(null);
+  const [editDmtName, setEditDmtName] = useState('');
+  const [editDmtUrl, setEditDmtUrl] = useState('');
+  const [editDmtActive, setEditDmtActive] = useState(true);
+  const [savingDmtId, setSavingDmtId] = useState(null);
+  const [deletingDmtId, setDeletingDmtId] = useState(null);
   const [dmtMsg, setDmtMsg] = useState('');
   const [dmtErr, setDmtErr] = useState('');
 
@@ -198,6 +204,87 @@ export default function UsersPanel({
     setNewDmtName('');
     setNewDmtUrl('');
     setDmtMsg(`DMT "${cleanName}" aggiunto! Ora puoi spuntarlo sotto ai medici.`);
+  }
+
+  function startEditDmtBoard(board) {
+    setEditingDmtId(board.id);
+    setEditDmtName(board.name || '');
+    setEditDmtUrl(board.checkin_url || '');
+    setEditDmtActive(Boolean(board.active));
+    setDmtMsg('');
+    setDmtErr('');
+  }
+
+  async function handleSaveDmtEdit(e, board) {
+    e.preventDefault();
+    if (!isAdmin) return;
+    setDmtMsg('');
+    setDmtErr('');
+
+    const cleanName = editDmtName.trim();
+    const cleanUrl = editDmtUrl.trim();
+    if (!cleanName || !cleanUrl) return;
+
+    setSavingDmtId(board.id);
+    const { data, error } = await supabase
+      .from('dmt_boards')
+      .update({
+        name: cleanName,
+        checkin_url: cleanUrl,
+        active: editDmtActive,
+      })
+      .eq('id', board.id)
+      .select()
+      .single();
+
+    setSavingDmtId(null);
+    if (error) {
+      setDmtErr(error.message || 'Errore durante il salvataggio del DMT.');
+      return;
+    }
+
+    setDmtBoards((prev) =>
+      prev
+        .map((item) => (item.id === board.id ? data : item))
+        .sort((a, b) => a.name.localeCompare(b.name))
+    );
+    setEditingDmtId(null);
+    setDmtMsg(`DMT "${cleanName}" aggiornato correttamente.`);
+  }
+
+  async function handleDeleteDmtBoard(board) {
+    if (!isAdmin || !board?.id) return;
+    const ok = window.confirm(
+      `Eliminare definitivamente il DMT "${board.name}"? Verrà rimosso anche dagli accessi dei medici.`
+    );
+    if (!ok) return;
+
+    setDeletingDmtId(board.id);
+    setDmtMsg('');
+    setDmtErr('');
+
+    try {
+      await supabase.from('profile_dmt_boards').delete().eq('dmt_board_id', board.id);
+      const { error } = await supabase.from('dmt_boards').delete().eq('id', board.id);
+
+      if (error) {
+        setDmtErr(error.message || 'Impossibile eliminare il DMT.');
+        return;
+      }
+
+      setDmtBoards((prev) => prev.filter((item) => item.id !== board.id));
+      setUserDmtMap((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([uid, ids]) => {
+          next[uid] = ids.filter((id) => id !== board.id);
+        });
+        return next;
+      });
+      if (editingDmtId === board.id) setEditingDmtId(null);
+      setDmtMsg(`DMT "${board.name}" eliminato definitivamente.`);
+    } finally {
+      setDeletingDmtId(null);
+    }
   }
 
   function startEditUserDetails(u) {
@@ -641,9 +728,9 @@ export default function UsersPanel({
 
       {isAdmin && (
         <div className="up-card" style={{ borderColor: 'rgba(250, 204, 21, 0.35)' }}>
-          <h3 style={{ marginTop: 0 }}>DMT Ospedalieri ({activeDmtBoards.length})</h3>
+          <h3 style={{ marginTop: 0 }}>DMT Ospedalieri ({dmtBoards.length})</h3>
           <p className="up-muted" style={{ fontSize: 12, marginTop: -4 }}>
-            Aggiungi nuovi Board Multidisciplinari: appariranno subito come spunte sotto ai medici.
+            Aggiungi, modifica o rimuovi i Board Multidisciplinari: quelli attivi appaiono come spunte sotto ai medici.
           </p>
           <form onSubmit={handleCreateDmtBoard} className="up-form">
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -675,6 +762,149 @@ export default function UsersPanel({
               {creatingDmt ? 'Salvataggio...' : '+ Aggiungi DMT Ospedaliero'}
             </button>
           </form>
+
+          {dmtBoards.length > 0 && (
+            <div
+              style={{
+                marginTop: 14,
+                paddingTop: 12,
+                borderTop: '1px solid #27272a',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              {dmtBoards.map((board) => {
+                const isEditingDmt = editingDmtId === board.id;
+                return (
+                  <div
+                    key={board.id}
+                    style={{
+                      padding: 10,
+                      borderRadius: 10,
+                      background: '#18181d',
+                      border: '1px solid #27272a',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div className="patient-header" style={{ gap: 8 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong>{board.name}</strong>
+                          <span
+                            className="tag"
+                            style={{
+                              background: board.active
+                                ? 'rgba(34, 197, 94, 0.16)'
+                                : 'rgba(161, 161, 170, 0.16)',
+                              color: board.active ? '#86efac' : '#a1a1aa',
+                            }}
+                          >
+                            {board.active ? 'Attivo' : 'Disattivato'}
+                          </span>
+                        </div>
+                        <div
+                          className="up-muted"
+                          style={{
+                            fontSize: 12,
+                            wordBreak: 'break-all',
+                            marginTop: 2,
+                          }}
+                        >
+                          {board.checkin_url}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="up-btn outline"
+                          style={{ padding: '5px 10px', fontSize: 12 }}
+                          onClick={() =>
+                            isEditingDmt ? setEditingDmtId(null) : startEditDmtBoard(board)
+                          }
+                        >
+                          {isEditingDmt ? 'Chiudi' : 'Modifica'}
+                        </button>
+                        <button
+                          type="button"
+                          className="up-btn outline"
+                          style={{
+                            padding: '5px 10px',
+                            fontSize: 12,
+                            color: '#fca5a5',
+                            borderColor: 'rgba(248, 113, 113, 0.45)',
+                          }}
+                          disabled={deletingDmtId === board.id}
+                          onClick={() => handleDeleteDmtBoard(board)}
+                        >
+                          {deletingDmtId === board.id ? '...' : 'Elimina'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isEditingDmt && (
+                      <form
+                        onSubmit={(e) => handleSaveDmtEdit(e, board)}
+                        className="up-form"
+                        style={{
+                          paddingTop: 8,
+                          borderTop: '1px solid #27272a',
+                        }}
+                      >
+                        <label className="up-label">
+                          Nome DMT
+                          <input
+                            className="up-input"
+                            value={editDmtName}
+                            onChange={(e) => setEditDmtName(e.target.value)}
+                            required
+                          />
+                        </label>
+                        <label className="up-label">
+                          URL Check-in DMT
+                          <input
+                            type="url"
+                            className="up-input"
+                            value={editDmtUrl}
+                            onChange={(e) => setEditDmtUrl(e.target.value)}
+                            required
+                          />
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                          <input
+                            type="checkbox"
+                            checked={editDmtActive}
+                            onChange={(e) => setEditDmtActive(e.target.checked)}
+                          />
+                          DMT attivo (visibile ai medici abilitati)
+                        </label>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <button
+                            type="submit"
+                            className="up-btn primary"
+                            style={{ padding: '6px 12px', fontSize: 12 }}
+                            disabled={savingDmtId === board.id}
+                          >
+                            {savingDmtId === board.id ? 'Salvataggio...' : '✓ Salva modifiche DMT'}
+                          </button>
+                          <button
+                            type="button"
+                            className="up-btn outline"
+                            style={{ padding: '6px 12px', fontSize: 12 }}
+                            onClick={() => setEditingDmtId(null)}
+                          >
+                            Annulla
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
