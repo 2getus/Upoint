@@ -618,7 +618,7 @@ export default function UsersPanel({
     const otherFlag = flaggableDepts.filter((d) => d.id !== effectiveUser.department_id);
     const isMedicoMasterTarget = effectiveUser.role === 'Medico Master';
     const isInfermiereMasterTarget = effectiveUser.role === 'Infermiere Master';
-    const isDoctorTarget = ['CEO', 'Admin', 'Medico Master', 'Medico'].includes(effectiveUser.role);
+    const isNurseTarget = NURSE_ROLES.includes(effectiveUser.role);
     const isTargetPrimario = isMedicoMasterTarget && Boolean(effectiveUser.can_efficiency);
     const isTargetCoordinator = isInfermiereMasterTarget && Boolean(effectiveUser.is_coordinator);
 
@@ -629,7 +629,9 @@ export default function UsersPanel({
     const editableRoles = getEditableRolesForTarget(effectiveUser);
     const canTogglePrimario = isAdmin && isMedicoMasterTarget;
     const canToggleCoordinator = (isAdmin || isPrimario) && isInfermiereMasterTarget;
-    const canToggleDmt = (isAdmin || isPrimario) && isDoctorTarget && activeDmtBoards.length > 0;
+    const canToggleDmt =
+      activeDmtBoards.length > 0 &&
+      (isAdmin || isPrimario || (isCoordinator && isNurseTarget));
     const canEditProfileData = isAdmin || isPrimario || u.id === profile.id;
     const isEditingThis = editingUserId === u.id;
     const isConfirmingDelete = confirmDeleteUserId === u.id;
@@ -964,9 +966,14 @@ export default function UsersPanel({
               border: '1px solid rgba(250, 204, 21, 0.3)',
             }}
           >
-            <span style={{ fontSize: 12, fontWeight: 700, color: '#fde047', display: 'block', marginBottom: 8 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#fde047', display: 'block', marginBottom: 4 }}>
               Accesso DMT (Board Multidisciplinari):
             </span>
+            {isNurseTarget && (
+              <span className="up-muted" style={{ fontSize: 11.5, display: 'block', marginBottom: 8 }}>
+                Profilo infermieristico: abilitato all'inserimento pazienti in Check-in (senza scrittura in zona Fly).
+              </span>
+            )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
               {activeDmtBoards.map((board) => (
                 <label
