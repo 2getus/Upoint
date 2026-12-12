@@ -15,6 +15,7 @@ import DayOverview from './components/DayOverview';
 import AgendaCsvImport from './components/AgendaCsvImport';
 import PatientSearchModal from './components/PatientSearchModal';
 import EfficiencyDashboard from './components/efficiency/EfficiencyDashboard';
+import DmtFlightLauncher from './components/DmtFlightLauncher';
 import './styles/upoint.css';
 
 export default function App() {
@@ -830,8 +831,10 @@ export default function App() {
           )}
         </div>
 
-        {/* DESTRA: Cerca Paziente, + Prenota, Agenda, Importa CSV, Icone Tablet/PC e Profilo */}
+        {/* DESTRA: Aereo DMT, Cerca Paziente, + Prenota, Agenda, Importa CSV, Icone Tablet/PC e Profilo */}
         <div className="up-topbar-right">
+          <DmtFlightLauncher profile={profile} />
+
           <button
             type="button"
             className="up-icon-btn"
