@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../services/supabaseClient';
 import { formatDateIT, formatDateISO } from '../engine/scheduling';
 import UsersPanel from './user';
+import InterdisciplinaryDmtPanel from './InterdisciplinaryDmtPanel';
 
 const DAYS = [
   { id: 1, label: 'Lun' }, { id: 2, label: 'Mar' }, { id: 3, label: 'Mer' },
@@ -733,6 +734,14 @@ export default function AdminPanel({
               onClick={() => setTab('clinics')}
             >
               Ambulatori
+            </button>
+            <button
+              type="button"
+              className={`up-btn ${tab === 'interdisciplinary' ? 'primary' : 'outline'}`}
+              style={{ flex: 1, minWidth: 160 }}
+              onClick={() => setTab('interdisciplinary')}
+            >
+              Ambulatori interdisciplinari e DMT
             </button>
             <button
               type="button"
@@ -1559,6 +1568,15 @@ export default function AdminPanel({
             );
           })}
         </div>
+      )}
+
+      {tab === 'interdisciplinary' && canManageStructure && (
+        <InterdisciplinaryDmtPanel
+          profile={profile}
+          departments={departments}
+          activeDepartmentId={activeDepartmentId}
+          onRefreshClinics={onRefreshClinics}
+        />
       )}
 
       {tab === 'closures' && canManageStructure && (
