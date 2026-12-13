@@ -720,7 +720,7 @@ export default function App() {
 
       {/* PLANCIA SUPERIORE UNICA (ZERO BARRA LATERALE) */}
       <header className="up-topbar">
-        {/* SINISTRA: Tasto tattile U + point + Reparto */}
+        {/* SINISTRA: Tasto tattile U + point + Reparto + Aereo DMT */}
         <div className="up-topbar-left">
           <div className="up-home-brand-wrap">
             <button
@@ -760,9 +760,12 @@ export default function App() {
           ) : (
             <span className="up-badge-role">{activeDept?.name || profile.role}</span>
           )}
+
+          {/* Aereo DMT giallo — subito dopo il reparto, attivo anche su smartphone */}
+          <DmtFlightLauncher profile={profile} />
         </div>
 
-        {/* CENTRO: Spie vive di stato (✓ CUP, ! Segnalazioni, Accettazione) */}
+        {/* CENTRO: Spie vive di stato (✓ CUP, ! Segnalazioni, Accettazione, Cerca Paziente) */}
         <div className="up-topbar-center">
           {/* Spunta ✓: visibile solo a Infermiere Master (o CEO se attivata) */}
           {canSeeCupBadge && (
@@ -829,15 +832,11 @@ export default function App() {
               {waitingInSalaCount > 0 && <span>({waitingInSalaCount})</span>}
             </button>
           )}
-        </div>
 
-        {/* DESTRA: Aereo DMT, Cerca Paziente, + Prenota, Agenda, Importa CSV, Icone Tablet/PC e Profilo */}
-        <div className="up-topbar-right">
-          <DmtFlightLauncher profile={profile} />
-
+          {/* Cerca Paziente — vicino ad Accettazione, solo PC e Tablet */}
           <button
             type="button"
-            className="up-icon-btn"
+            className="up-icon-btn desktop-tablet-only"
             onClick={() => setShowPatientSearch(true)}
             title="Cerca Paziente (visite passate e future)"
             aria-label="Cerca Paziente"
@@ -847,7 +846,10 @@ export default function App() {
               <line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
           </button>
+        </div>
 
+        {/* DESTRA: + Prenota, Agenda, Freccia Importa CSV (PC/Tablet), Icone Gestionali (PC/Tablet) e Profilo */}
+        <div className="up-topbar-right">
           <button
             type="button"
             className="up-btn primary"
@@ -897,31 +899,22 @@ export default function App() {
             <span>Agenda</span>
           </button>
 
-          {/* Importa CSV da vecchio gestionale — Visibile su tutti gli schermi per Utenti Master */}
+          {/* Importa CSV — Freccia verso l'alto gialla piena (SOLO Tablet e PC) */}
           {canImportCsv && (
             <button
               type="button"
-              className={`up-btn ${isCsvActive ? 'gold' : 'outline'}`}
+              className={`up-icon-btn desktop-tablet-only ${isCsvActive ? 'active' : ''}`}
               style={{
-                padding: '7px 11px',
-                fontSize: 13,
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
                 borderColor: isCsvActive ? '#facc15' : 'rgba(250, 204, 21, 0.5)',
-                color: isCsvActive ? '#09090b' : '#fde047',
+                background: isCsvActive ? 'rgba(250, 204, 21, 0.18)' : undefined,
               }}
               onClick={() => openTab('import_csv')}
               title="Importa Agenda da CSV"
               aria-label="Importa Agenda CSV"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="#facc15" aria-hidden="true">
+                <path d="M12 3l7 7h-4.5v7h-5v-7H5l7-7zm-7 16h14v2H5v-2z" />
               </svg>
-              <span>Importa CSV</span>
             </button>
           )}
 
@@ -963,7 +956,7 @@ export default function App() {
             </button>
           )}
 
-          {/* Schermo Sala d'Attesa (Monitor) — SOLO CEO */}
+          {/* Schermo Sala d'Attesa (Monitor) — SOLO CEO su Tablet e PC */}
           {isCEO && (
             <button
               type="button"
