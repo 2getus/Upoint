@@ -69,7 +69,13 @@ export default function App() {
   const [myAlerts, setMyAlerts] = useState([]);
   const [supervisionAlertsCount, setSupervisionAlertsCount] = useState(0);
 
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('tab') === 'profile') return 'profile';
+    }
+    return 'home';
+  });
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [selectedRoomDate, setSelectedRoomDate] = useState(null);
   const [bookingContext, setBookingContext] = useState(null);
@@ -133,12 +139,18 @@ export default function App() {
   useEffect(() => {
     if (profile) {
       const allowedEfficiency = profile.role === 'CEO' || Boolean(profile.can_efficiency);
-      if (typeof window !== 'undefined' && window.location.pathname === '/efficientamento') {
-        if (allowedEfficiency) {
-          setActiveTab('efficiency');
-        } else {
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('tab') === 'profile') {
+          setActiveTab('profile');
           window.history.replaceState({}, '', '/');
-          setActiveTab('home');
+        } else if (window.location.pathname === '/efficientamento') {
+          if (allowedEfficiency) {
+            setActiveTab('efficiency');
+          } else {
+            window.history.replaceState({}, '', '/');
+            setActiveTab('home');
+          }
         }
       }
       loadDepartments(profile);
@@ -797,7 +809,6 @@ export default function App() {
 
         {/* CENTRO: Croce rossa Prenota + Spie vive di stato (✓ CUP, ! Segnalazioni, Accettazione, Cerca) */}
         <div className="up-topbar-center">
-          {/* Nuova prenotazione — Croce rossa al centro (senza scritta) */}
           <button
             type="button"
             className="up-icon-btn"
@@ -896,7 +907,6 @@ export default function App() {
 
         {/* DESTRA: Calendario Agenda, Freccia CSV, Icone Gestionali (PC/Tablet), Sole/Luna e Profilo */}
         <div className="up-topbar-right">
-          {/* Agenda compatta (icona calendario gialla come su DMTdesk) */}
           <button
             type="button"
             className={`up-icon-btn ${isAgendaActive ? 'active' : ''}`}
