@@ -23,6 +23,16 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
 
+  // Tema condiviso con DMTdesk: 'blackboard' (Lavagna) di default oppure 'day' (Giorno)
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem('upoint_theme');
+      return saved === 'day' ? 'day' : 'blackboard';
+    } catch {
+      return 'blackboard';
+    }
+  });
+
   // Flusso dedicato al ritorno dal link email "Password dimenticata"
   const [isRecoveryMode, setIsRecoveryMode] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -68,6 +78,15 @@ export default function App() {
   const [queuePending, setQueuePending] = useState(null);
   const [newPassword, setNewPassword] = useState('');
   const [pwdMsg, setPwdMsg] = useState('');
+
+  useEffect(() => {
+    document.body.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('upoint_theme', theme);
+    } catch {
+      // Ignora se storage non disponibile
+    }
+  }, [theme]);
 
   useEffect(() => {
     return installGlobalButtonFeedback();
@@ -615,7 +634,6 @@ export default function App() {
     ['Infermiere', 'Infermiere Master'].includes(profile.role);
   const isDoctorRole = ['CEO', 'Admin', 'Medico Master', 'Medico'].includes(profile.role);
 
-  // Importazione CSV abilitata per Admin/CEO, Medico Master e Infermiere Master
   const canImportCsv = ['CEO', 'Admin', 'Medico Master', 'Infermiere Master'].includes(profile.role);
 
   const canManageClinics =
@@ -762,12 +780,11 @@ export default function App() {
           )}
 
           {/* Aereo DMT giallo — subito dopo il reparto, attivo anche su smartphone */}
-          <DmtFlightLauncher profile={profile} />
+          <DmtFlightLauncher profile={profile} theme={theme} />
         </div>
 
         {/* CENTRO: Spie vive di stato (✓ CUP, ! Segnalazioni, Accettazione, Cerca Paziente) */}
         <div className="up-topbar-center">
-          {/* Spunta ✓: visibile solo a Infermiere Master (o CEO se attivata) */}
           {canSeeCupBadge && (
             <button
               type="button"
@@ -786,7 +803,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Punto esclamativo !: rosso per il Medico solo se ha segnalazioni personali */}
           {isDoctorRole && myAlerts.length > 0 && (
             <button
               type="button"
@@ -799,7 +815,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Supervisione segnalazioni discreta per Primario/CEO quando non ne hanno di personali */}
           {(isCEO || isPrimario) && myAlerts.length === 0 && supervisionAlertsCount > 0 && (
             <button
               type="button"
@@ -811,7 +826,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Accettazione alfabetica: icona dedicata per Infermiere Master e CEO */}
           {canSeeReception && (
             <button
               type="button"
@@ -833,7 +847,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Cerca Paziente — vicino ad Accettazione, solo PC e Tablet */}
           <button
             type="button"
             className="up-icon-btn desktop-tablet-only"
@@ -848,7 +861,7 @@ export default function App() {
           </button>
         </div>
 
-        {/* DESTRA: + Prenota, Agenda, Freccia Importa CSV (PC/Tablet), Icone Gestionali (PC/Tablet) e Profilo */}
+        {/* DESTRA: + Prenota, Agenda, Freccia Importa CSV (PC/Tablet), Icone Gestionali (PC/Tablet), Tema e Profilo */}
         <div className="up-topbar-right">
           <button
             type="button"
@@ -918,7 +931,7 @@ export default function App() {
             </button>
           )}
 
-          {/* Efficientamento (Grafico con freccia in alto) — SOLO Tablet e PC */}
+          {/* Efficientamento — SOLO Tablet e PC */}
           {canAccessEfficiency && (
             <button
               type="button"
@@ -939,7 +952,7 @@ export default function App() {
             </button>
           )}
 
-          {/* Gestione Reparto (Chiave inglese e cacciavite) — SOLO Tablet e PC */}
+          {/* Gestione Reparto — SOLO Tablet e PC */}
           {canManageClinics && (
             <button
               type="button"
@@ -956,7 +969,7 @@ export default function App() {
             </button>
           )}
 
-          {/* Schermo Sala d'Attesa (Monitor) — SOLO CEO su Tablet e PC */}
+          {/* Schermo Sala d'Attesa — SOLO CEO su Tablet e PC */}
           {isCEO && (
             <button
               type="button"
@@ -974,6 +987,33 @@ export default function App() {
               </svg>
             </button>
           )}
+
+          {/* Switch rapido Giorno / Lavagna — Visibile sempre su tutti i dispositivi */}
+          <button
+            type="button"
+            className="up-icon-btn"
+            onClick={() => setTheme((t) => (t === 'day' ? 'blackboard' : 'day'))}
+            title={theme === 'day' ? 'Passa a tema Lavagna (scuro)' : 'Passa a tema Giorno (chiaro)'}
+            aria-label="Cambia tema Giorno / Lavagna"
+          >
+            {theme === 'day' ? (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#facc15" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            ) : (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#facc15" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="5" />
+                <line x1="12" y1="1" x2="12" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="23" />
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                <line x1="1" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="12" x2="23" y2="12" />
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+              </svg>
+            )}
+          </button>
 
           {/* Profilo (Omino) — Visibile su tutti i dispositivi */}
           <button
@@ -1012,8 +1052,8 @@ export default function App() {
                 style={{
                   padding: '6px 12px',
                   fontSize: 13,
-                  borderColor: 'rgba(250, 204, 21, 0.55)',
-                  color: '#fde047',
+                  borderColor: theme === 'day' ? '#eab308' : 'rgba(250, 204, 21, 0.55)',
+                  color: theme === 'day' ? '#854d0e' : '#fde047',
                 }}
                 onClick={() => openTab('import_csv')}
               >
@@ -1227,13 +1267,54 @@ export default function App() {
               <strong>Email:</strong> {profile.email}
             </p>
 
+            {/* Aspetto Giorno / Lavagna (sincronizzato anche con DMTdesk) */}
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: 'var(--bg-elevated)',
+                border: '1px solid var(--border-subtle)',
+                marginBottom: 18,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Tema grafico (Upoint + DMTdesk)
+                </div>
+                <div className="up-muted" style={{ fontSize: 12 }}>
+                  Scegli tra modalità Lavagna (scura) e Giorno (bianca).
+                </div>
+              </div>
+              <div className="up-theme-switch">
+                <button
+                  type="button"
+                  className={theme === 'day' ? 'active' : ''}
+                  onClick={() => setTheme('day')}
+                >
+                  Giorno
+                </button>
+                <button
+                  type="button"
+                  className={theme === 'blackboard' ? 'active' : ''}
+                  onClick={() => setTheme('blackboard')}
+                >
+                  Lavagna
+                </button>
+              </div>
+            </div>
+
             {/* Attivazione notifiche sul dispositivo (iPhone PWA / Android / PC) */}
             <div
               style={{
                 padding: '12px 14px',
                 borderRadius: 12,
-                background: '#18181e',
-                border: '1px solid #27272e',
+                background: 'var(--bg-elevated)',
+                border: '1px solid var(--border-subtle)',
                 marginBottom: 18,
               }}
             >
@@ -1247,7 +1328,7 @@ export default function App() {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f4f4f5' }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
                     Notifiche e Alert sul dispositivo
                   </div>
                   <div className="up-muted" style={{ fontSize: 12 }}>
@@ -1266,7 +1347,7 @@ export default function App() {
                 </button>
               </div>
               {notifMsg && (
-                <div className="up-muted" style={{ fontSize: 12, marginTop: 8, color: '#fde047' }}>
+                <div className="up-muted" style={{ fontSize: 12, marginTop: 8, color: theme === 'day' ? '#b45309' : '#fde047' }}>
                   {notifMsg}
                 </div>
               )}
@@ -1277,8 +1358,8 @@ export default function App() {
                 style={{
                   padding: '12px 14px',
                   borderRadius: 12,
-                  background: '#18181e',
-                  border: '1px solid #27272e',
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-subtle)',
                   marginBottom: 18,
                   display: 'flex',
                   alignItems: 'center',
@@ -1287,7 +1368,7 @@ export default function App() {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f4f4f5' }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
                     Spia CUP (✓) nella barra superiore
                   </div>
                   <div className="up-muted" style={{ fontSize: 12 }}>
