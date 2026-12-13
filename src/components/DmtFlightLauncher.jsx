@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../services/supabaseClient';
 
-function buildDmtUrl(baseUrl, profile, theme) {
+function buildDmtUrl(baseUrl, accessToken, theme) {
   if (!baseUrl) return '#';
   try {
     const url = new URL(baseUrl);
-    if (profile?.username) url.searchParams.set('u_user', profile.username);
-    if (profile?.full_name) url.searchParams.set('u_name', profile.full_name);
-    if (profile?.role) url.searchParams.set('u_role', profile.role);
     if (theme === 'day' || theme === 'blackboard') {
       url.searchParams.set('u_theme', theme);
     }
     if (typeof window !== 'undefined' && window.location?.origin) {
       url.searchParams.set('u_back', window.location.origin);
+    }
+    if (accessToken) {
+      url.hash = `u_token=${encodeURIComponent(accessToken)}`;
     }
     return url.toString();
   } catch {
@@ -63,8 +63,15 @@ export default function DmtFlightLauncher({ profile, theme = 'blackboard' }) {
 
   if (!boards.length) return null;
 
-  function launchBoard(board) {
-    const targetUrl = buildDmtUrl(board.checkin_url, profile, theme);
+  async function launchBoard(board) {
+    let token = '';
+    try {
+      const { data } = await supabase.auth.getSession();
+      token = data?.session?.access_token || '';
+    } catch {
+      token = '';
+    }
+    const targetUrl = buildDmtUrl(board.checkin_url, token, theme);
     setOpenMonitor(false);
     window.location.href = targetUrl;
   }
