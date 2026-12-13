@@ -738,7 +738,7 @@ export default function App() {
 
       {/* PLANCIA SUPERIORE UNICA */}
       <header className="up-topbar">
-        {/* SINISTRA: Solo U con punto rosso + Reparto (breve) + Aereo DMT */}
+        {/* SINISTRA: Coppia tattile U (punto rosso) + Reparto + Aereo DMT */}
         <div className="up-topbar-left">
           <button
             type="button"
@@ -785,7 +785,7 @@ export default function App() {
             </span>
           )}
 
-          {/* Aereo DMT giallo — subito dopo il reparto */}
+          {/* Aereo DMT tattile 42x42 identico alla U */}
           <DmtFlightLauncher profile={profile} theme={theme} />
         </div>
 
@@ -867,7 +867,7 @@ export default function App() {
           </button>
         </div>
 
-        {/* DESTRA: + Prenota, Agenda, Freccia CSV, Icone Gestionali (PC/Tablet), Sole/Luna e Profilo */}
+        {/* DESTRA: + Prenota, Calendario Agenda compatto, Freccia CSV, Icone Gestionali (PC/Tablet), Sole/Luna e Profilo */}
         <div className="up-topbar-right">
           <button
             type="button"
@@ -880,33 +880,25 @@ export default function App() {
             + Prenota
           </button>
 
+          {/* Agenda compatta (icona calendario gialla come su DMTdesk) */}
           <button
             type="button"
-            className="up-btn"
+            className={`up-icon-btn ${isAgendaActive ? 'active' : ''}`}
             style={{
-              padding: '7px 12px',
-              fontSize: 13,
-              fontWeight: 700,
-              backgroundColor: isAgendaActive ? '#fde047' : '#facc15',
-              color: '#09090b',
-              border: isAgendaActive ? '2px solid #ffffff' : '1px solid #eab308',
-              boxShadow: isAgendaActive
-                ? '0 0 0 2px rgba(250, 204, 21, 0.45)'
-                : '0 2px 6px rgba(250, 204, 21, 0.25)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
+              borderColor: isAgendaActive ? '#facc15' : 'rgba(250, 204, 21, 0.5)',
+              background: isAgendaActive ? 'rgba(250, 204, 21, 0.18)' : undefined,
             }}
             onClick={() => openTab('agenda')}
             title="Agenda Completa"
+            aria-label="Agenda Completa"
           >
             <svg
-              width="15"
-              height="15"
+              width="18"
+              height="18"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#09090b"
-              strokeWidth="2.4"
+              stroke="#facc15"
+              strokeWidth="2.1"
               strokeLinecap="round"
               strokeLinejoin="round"
             >
@@ -915,7 +907,6 @@ export default function App() {
               <line x1="8" y1="2" x2="8" y2="6" />
               <line x1="3" y1="10" x2="21" y2="10" />
             </svg>
-            <span>Agenda</span>
           </button>
 
           {canImportCsv && (
