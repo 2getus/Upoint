@@ -1,6 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,600;1,700&display=swap');
 
-:root {
+:root,
+body[data-theme="blackboard"] {
   --bg-obsidian: #08080a;
   --bg-surface: #111115;
   --bg-elevated: #18181e;
@@ -17,6 +18,18 @@
   --accent-green: #22c55e;
 }
 
+body[data-theme="day"] {
+  --bg-obsidian: #f4f4f5;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --border-subtle: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text-primary: #09090b;
+  --text-muted: #52525b;
+  --ivory-card: #ffffff;
+  --ivory-ink: #09090b;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -29,6 +42,7 @@ body {
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 /* =========================================================
@@ -571,13 +585,14 @@ body {
 }
 
 /* =========================================================
-   PLANCIA SUPERIORE UNICA (ZERO BARRA LATERALE)
+   PLANCIA SUPERIORE UNICA (SEMPRE SCURA PER COERENZA CON DMTDESK)
    ========================================================= */
 .up-shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   background: var(--bg-obsidian);
+  color: var(--text-primary);
 }
 
 .up-topbar {
@@ -589,9 +604,22 @@ body {
   justify-content: space-between;
   gap: 10px;
   padding: 10px 16px;
-  background: rgba(9, 9, 11, 0.95);
+  background: rgba(9, 9, 11, 0.96);
   backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid #24242a;
+  color: #f4f4f5;
+}
+
+.up-topbar .up-select {
+  background: #18181e;
+  border-color: #2c2c34;
+  color: #f4f4f5;
+}
+
+.up-topbar .up-badge-role {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f4f4f5;
+  border-color: #2c2c34;
 }
 
 .up-topbar-left,
@@ -650,7 +678,6 @@ body {
     0 1px 0 #050507;
 }
 
-/* Quando sei fuori dalla Home, la U emette un richiamo dorato discreto */
 .up-tactile-u-btn.is-away {
   border-color: #facc15;
   box-shadow:
@@ -685,7 +712,6 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* Badge del logo Agenda sempre giallo oro ad alto contrasto */
 .up-agenda-icon-badge {
   width: 22px;
   height: 22px;
@@ -712,9 +738,9 @@ body {
   justify-content: center;
   gap: 5px;
   cursor: pointer;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid #2c2c34;
   background: #141418;
-  color: var(--text-primary);
+  color: #f4f4f5;
   transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -760,7 +786,7 @@ body {
   height: 38px;
   border-radius: 11px;
   background: #141418;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid #2c2c34;
   color: #e4e4e7;
   display: inline-flex;
   align-items: center;
@@ -781,6 +807,32 @@ body {
   background: rgba(250, 204, 21, 0.14);
   border-color: #facc15;
   color: #facc15;
+}
+
+/* Selettore tema Giorno / Lavagna dentro Profilo */
+.up-theme-switch {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg-obsidian);
+  padding: 3px;
+  gap: 2px;
+}
+
+.up-theme-switch button {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.up-theme-switch button.active {
+  background: #facc15;
+  color: #09090b;
 }
 
 /* Visibilità responsiva: Efficientamento e Gestione solo su Tablet e PC */
@@ -830,8 +882,11 @@ body {
   gap: 6px;
 }
 
+body[data-theme="day"] .up-back-rooms-btn {
+  color: #b45309;
+}
+
 .up-back-rooms-btn:hover {
-  color: #fef08a;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -855,6 +910,10 @@ body {
   margin-bottom: 14px;
 }
 
+body[data-theme="day"] .up-card {
+  box-shadow: 0 4px 16px rgba(9, 9, 11, 0.05);
+}
+
 .up-muted {
   color: var(--text-muted);
 }
@@ -868,6 +927,11 @@ body {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
+}
+
+body[data-theme="day"] .up-badge-role {
+  background: #e4e4e7;
+  color: #18181b;
 }
 
 .up-form {
@@ -902,12 +966,16 @@ body {
 .up-input:focus,
 .up-select:focus,
 .up-textarea:focus {
-  border-color: #71717a;
+  border-color: var(--accent-gold);
 }
 
-/* Icona calendario nativa (input type="date") ad altissimo contrasto giallo oro */
+/* Icona calendario nativa (input type="date") */
 input[type="date"] {
   color-scheme: dark;
+}
+
+body[data-theme="day"] input[type="date"] {
+  color-scheme: light;
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator {
@@ -921,6 +989,12 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   border: 1px solid #facc15;
   filter: sepia(100%) saturate(1200%) hue-rotate(358deg) brightness(115%) contrast(105%);
   transition: transform 0.1s ease, background-color 0.15s ease;
+}
+
+body[data-theme="day"] input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: none;
+  background-color: rgba(250, 204, 21, 0.35);
+  border-color: #eab308;
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator:hover {
@@ -984,18 +1058,24 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 .up-btn.outline {
   background: transparent;
-  border-color: var(--border-subtle);
+  border-color: var(--border-strong);
   color: var(--text-primary);
 }
 
 .up-btn.outline:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(128, 128, 128, 0.12);
 }
 
 .up-btn.danger {
   background: rgba(220, 38, 38, 0.16);
   border-color: rgba(220, 38, 38, 0.5);
   color: #fca5a5;
+}
+
+body[data-theme="day"] .up-btn.danger {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
 }
 
 .up-link-btn {
@@ -1008,12 +1088,16 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   padding: 4px 6px;
 }
 
+body[data-theme="day"] .up-link-btn {
+  color: #b45309;
+}
+
 .up-link-btn:hover {
   text-decoration: underline;
 }
 
 /* =========================================================
-   HOME GRID — TESSERE AVORIO DELLE STANZE
+   HOME GRID — TESSERE DELLE STANZE
    ========================================================= */
 .tris-grid {
   display: grid;
@@ -1048,16 +1132,24 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
+body[data-theme="day"] .tris-tile {
+  border: 1px solid #e4e4e7;
+  box-shadow: 0 6px 20px rgba(9, 9, 11, 0.08);
+}
+
 .tris-tile:hover {
   transform: translateY(-2px);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+}
+
+body[data-theme="day"] .tris-tile:hover {
+  box-shadow: 0 10px 26px rgba(9, 9, 11, 0.14);
 }
 
 .tris-tile:active {
   transform: scale(0.985);
 }
 
-/* Lampeggio morbido (respiro) quando c'è almeno un paziente accettato in attesa */
 .tris-tile.is-pulsing {
   border-color: #f59e0b;
   animation: upRoomBreathe 2s infinite ease-in-out;
@@ -1169,14 +1261,16 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* Paziente accettato in sala d'attesa -> lampeggia */
+body[data-theme="day"] .patient-row {
+  box-shadow: 0 3px 12px rgba(9, 9, 11, 0.04);
+}
+
 .patient-row.is-arrived {
   border-color: rgba(250, 204, 21, 0.75);
-  background: rgba(250, 204, 21, 0.06);
+  background: rgba(250, 204, 21, 0.08);
   animation: upPatientPulse 2s infinite ease-in-out;
 }
 
-/* Paziente chiamato in visita -> verde */
 .patient-row.is-in-visit {
   border-color: rgba(34, 197, 94, 0.75);
   background: rgba(34, 197, 94, 0.12);
@@ -1212,7 +1306,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 .patient-time {
   font-size: 13px;
   font-weight: 800;
-  color: #e4e4e7;
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1248,7 +1342,6 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: #052e16;
 }
 
-/* Pulsante discreto Controllo sulla riga paziente */
 .followup-pill-btn {
   padding: 6px 10px;
   border-radius: 9px;
@@ -1260,6 +1353,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.14s ease;
+}
+
+body[data-theme="day"] .followup-pill-btn {
+  background: #fef9c3;
+  border-color: #eab308;
+  color: #854d0e;
 }
 
 .followup-pill-btn:hover {
@@ -1284,9 +1383,19 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: #e4e4e7;
 }
 
+body[data-theme="day"] .tag {
+  background: #e4e4e7;
+  color: #27272a;
+}
+
 .tag.done {
   background: rgba(34, 197, 94, 0.16);
   color: #86efac;
+}
+
+body[data-theme="day"] .tag.done {
+  background: #dcfce7;
+  color: #166534;
 }
 
 .tag.warn {
@@ -1294,9 +1403,19 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: #fcd34d;
 }
 
+body[data-theme="day"] .tag.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
 .tag.extra {
   background: rgba(239, 68, 68, 0.18);
   color: #fca5a5;
+}
+
+body[data-theme="day"] .tag.extra {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 /* =========================================================
@@ -1354,12 +1473,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .date-option:hover {
-  border-color: #52525b;
+  border-color: #71717a;
 }
 
 .date-option.selected {
   border: 2px solid var(--accent-gold);
-  background: rgba(250, 204, 21, 0.1);
+  background: rgba(250, 204, 21, 0.14);
 }
 
 /* =========================================================
@@ -1388,6 +1507,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   border-color: #f4f4f5;
 }
 
+body[data-theme="day"] .day-pill.active {
+  background: #09090b;
+  color: #ffffff;
+  border-color: #09090b;
+}
+
 .urgency-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1407,7 +1532,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 .urgency-btn.active {
   border-color: var(--accent-gold);
-  background: rgba(250, 204, 21, 0.1);
+  background: rgba(250, 204, 21, 0.14);
 }
 
 .cal-grid {
@@ -1486,10 +1611,22 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: #86efac;
 }
 
+body[data-theme="day"] .up-alert.success {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
 .up-alert.error {
   background: rgba(239, 68, 68, 0.14);
   border: 1px solid rgba(239, 68, 68, 0.5);
   color: #fca5a5;
+}
+
+body[data-theme="day"] .up-alert.error {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
 }
 
 .slot-grid {
