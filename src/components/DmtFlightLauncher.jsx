@@ -11,6 +11,9 @@ function buildDmtUrl(baseUrl, profile, theme) {
     if (theme === 'day' || theme === 'blackboard') {
       url.searchParams.set('u_theme', theme);
     }
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      url.searchParams.set('u_back', window.location.origin);
+    }
     return url.toString();
   } catch {
     return baseUrl;
@@ -58,7 +61,6 @@ export default function DmtFlightLauncher({ profile, theme = 'blackboard' }) {
     };
   }, [profile?.id]);
 
-  // Se l'utente non ha nessun DMT attivo abilitato, l'aereo non compare
   if (!boards.length) return null;
 
   function launchBoard(board) {
@@ -139,7 +141,6 @@ export default function DmtFlightLauncher({ profile, theme = 'blackboard' }) {
               color: '#f4f4f5',
             }}
           >
-            {/* Header stile tabellone partenze aeroporto */}
             <div
               style={{
                 background: '#facc15',
@@ -177,7 +178,6 @@ export default function DmtFlightLauncher({ profile, theme = 'blackboard' }) {
               </button>
             </div>
 
-            {/* Intestazione colonne */}
             <div
               style={{
                 display: 'grid',
@@ -195,7 +195,6 @@ export default function DmtFlightLauncher({ profile, theme = 'blackboard' }) {
               <span style={{ textAlign: 'right' }}>STATO</span>
             </div>
 
-            {/* Righe DMT stile flap-display */}
             <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
               {boards.map((board, idx) => (
                 <button
