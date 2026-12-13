@@ -27,6 +27,12 @@ function formatShortDeptName(name) {
   return cleaned || String(name).trim();
 }
 
+function isDmtAppointment(appt) {
+  if (!appt) return false;
+  const hay = `${appt.notes || ''} ${appt.clinics?.name || ''} ${appt.source || ''}`.toLowerCase();
+  return hay.includes('dmt');
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -789,8 +795,29 @@ export default function App() {
           <DmtFlightLauncher profile={profile} theme={theme} />
         </div>
 
-        {/* CENTRO: Spie vive di stato (✓ CUP, ! Segnalazioni, Accettazione, Cerca Paziente) */}
+        {/* CENTRO: Croce rossa Prenota + Spie vive di stato (✓ CUP, ! Segnalazioni, Accettazione, Cerca) */}
         <div className="up-topbar-center">
+          {/* Nuova prenotazione — Croce rossa al centro (senza scritta) */}
+          <button
+            type="button"
+            className="up-icon-btn"
+            style={{
+              background: bookingContext ? 'rgba(220, 38, 38, 0.28)' : 'rgba(220, 38, 38, 0.14)',
+              borderColor: bookingContext ? '#ef4444' : 'rgba(239, 68, 68, 0.65)',
+              color: '#ef4444',
+            }}
+            onClick={() =>
+              setBookingContext({ clinic: null, patient: null, isWalkIn: false })
+            }
+            title="Nuova Prenotazione"
+            aria-label="Nuova Prenotazione"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="3.2" strokeLinecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+
           {canSeeCupBadge && (
             <button
               type="button"
@@ -867,19 +894,8 @@ export default function App() {
           </button>
         </div>
 
-        {/* DESTRA: + Prenota, Calendario Agenda compatto, Freccia CSV, Icone Gestionali (PC/Tablet), Sole/Luna e Profilo */}
+        {/* DESTRA: Calendario Agenda, Freccia CSV, Icone Gestionali (PC/Tablet), Sole/Luna e Profilo */}
         <div className="up-topbar-right">
-          <button
-            type="button"
-            className="up-btn primary"
-            style={{ padding: '7px 11px', fontSize: 13 }}
-            onClick={() =>
-              setBookingContext({ clinic: null, patient: null, isWalkIn: false })
-            }
-          >
-            + Prenota
-          </button>
-
           {/* Agenda compatta (icona calendario gialla come su DMTdesk) */}
           <button
             type="button"
@@ -1139,8 +1155,17 @@ export default function App() {
 
             {unscheduled.map((appt) => {
               const isPendingThis = queuePending?.apptId === appt.id;
+              const isFromDmt = isDmtAppointment(appt);
               return (
-                <div key={appt.id} className="patient-row">
+                <div
+                  key={appt.id}
+                  className="patient-row"
+                  style={
+                    isFromDmt
+                      ? { borderColor: 'rgba(250, 204, 21, 0.7)' }
+                      : undefined
+                  }
+                >
                   <div className="patient-header">
                     <div>
                       <strong>
@@ -1152,6 +1177,19 @@ export default function App() {
                       </div>
                     </div>
                     <div className="patient-tags">
+                      {isFromDmt && (
+                        <span
+                          className="tag"
+                          style={{
+                            background: '#facc15',
+                            color: '#09090b',
+                            fontWeight: 900,
+                            letterSpacing: '0.03em',
+                          }}
+                        >
+                          ✈ DMT
+                        </span>
+                      )}
                       {appt.is_extra_slot && <span className="tag extra">EXTRA</span>}
                       {appt.missing_impegnativa && <span className="tag warn">No impegnativa</span>}
                     </div>
