@@ -66,7 +66,7 @@ export default function DmtFlightLauncher({ profile, theme = 'blackboard' }) {
   function launchBoard(board) {
     const targetUrl = buildDmtUrl(board.checkin_url, profile, theme);
     setOpenMonitor(false);
-    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    window.location.href = targetUrl;
   }
 
   function handleAirplaneClick() {
@@ -85,24 +85,25 @@ export default function DmtFlightLauncher({ profile, theme = 'blackboard' }) {
         title={boards.length === 1 ? `Apri ${boards[0].name}` : `Seleziona DMT (${boards.length} attivi)`}
         aria-label="Apri DMTdesk"
         style={{
+          position: 'relative',
+          width: 42,
+          height: 42,
+          borderRadius: 12,
+          background: 'linear-gradient(180deg, #1d1d24 0%, #101014 100%)',
+          border: '1px solid rgba(250, 204, 21, 0.45)',
+          boxShadow:
+            'inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 0 #050507, 0 6px 14px rgba(0, 0, 0, 0.65)',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: 5,
-          height: 36,
-          padding: '0 10px',
-          borderRadius: 10,
-          background: 'rgba(250, 204, 21, 0.14)',
-          border: '1px solid rgba(250, 204, 21, 0.55)',
-          color: '#facc15',
+          padding: 0,
           cursor: 'pointer',
-          fontWeight: 700,
-          fontSize: 13,
+          flexShrink: 0,
         }}
       >
         <svg
-          width="18"
-          height="18"
+          width="20"
+          height="20"
           viewBox="0 0 24 24"
           fill="#facc15"
           aria-hidden="true"
@@ -110,7 +111,27 @@ export default function DmtFlightLauncher({ profile, theme = 'blackboard' }) {
         >
           <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
         </svg>
-        {boards.length > 1 && <span style={{ fontSize: 11 }}>{boards.length}</span>}
+        {boards.length > 1 && (
+          <span
+            style={{
+              position: 'absolute',
+              right: 3,
+              bottom: 2,
+              minWidth: 14,
+              height: 14,
+              padding: '0 3px',
+              borderRadius: 999,
+              background: '#facc15',
+              color: '#09090b',
+              fontSize: 9.5,
+              fontWeight: 900,
+              lineHeight: '14px',
+              textAlign: 'center',
+            }}
+          >
+            {boards.length}
+          </span>
+        )}
       </button>
 
       {openMonitor && (
