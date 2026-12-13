@@ -1,20 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../services/supabaseClient';
 
-function buildDmtUrl(baseUrl, profile) {
+function buildDmtUrl(baseUrl, profile, theme) {
   if (!baseUrl) return '#';
   try {
     const url = new URL(baseUrl);
     if (profile?.username) url.searchParams.set('u_user', profile.username);
     if (profile?.full_name) url.searchParams.set('u_name', profile.full_name);
     if (profile?.role) url.searchParams.set('u_role', profile.role);
+    if (theme === 'day' || theme === 'blackboard') {
+      url.searchParams.set('u_theme', theme);
+    }
     return url.toString();
   } catch {
     return baseUrl;
   }
 }
 
-export default function DmtFlightLauncher({ profile }) {
+export default function DmtFlightLauncher({ profile, theme = 'blackboard' }) {
   const [boards, setBoards] = useState([]);
   const [openMonitor, setOpenMonitor] = useState(false);
 
@@ -59,7 +62,7 @@ export default function DmtFlightLauncher({ profile }) {
   if (!boards.length) return null;
 
   function launchBoard(board) {
-    const targetUrl = buildDmtUrl(board.checkin_url, profile);
+    const targetUrl = buildDmtUrl(board.checkin_url, profile, theme);
     setOpenMonitor(false);
     window.open(targetUrl, '_blank', 'noopener,noreferrer');
   }
