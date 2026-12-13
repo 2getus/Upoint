@@ -18,12 +18,20 @@ import EfficiencyDashboard from './components/efficiency/EfficiencyDashboard';
 import DmtFlightLauncher from './components/DmtFlightLauncher';
 import './styles/upoint.css';
 
+function formatShortDeptName(name) {
+  if (!name) return '';
+  const cleaned = String(name)
+    .split(/\s*[-–—|(/]\s*/)[0]
+    .replace(/\b(ospedale|osp\.?|presidio|p\.o\.?|villa scassi|san martino|galliera)\b.*/i, '')
+    .trim();
+  return cleaned || String(name).trim();
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
 
-  // Tema condiviso con DMTdesk: 'blackboard' (Lavagna) di default oppure 'day' (Giorno)
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem('upoint_theme');
@@ -33,7 +41,6 @@ export default function App() {
     }
   });
 
-  // Flusso dedicato al ritorno dal link email "Password dimenticata"
   const [isRecoveryMode, setIsRecoveryMode] = useState(() => {
     if (typeof window === 'undefined') return false;
     const hash = window.location.hash || '';
@@ -46,7 +53,6 @@ export default function App() {
   const [recoveryError, setRecoveryError] = useState('');
   const [savingRecovery, setSavingRecovery] = useState(false);
 
-  // Stato Multi-Reparto
   const [allDepartments, setAllDepartments] = useState([]);
   const [accessibleDepartments, setAccessibleDepartments] = useState([]);
   const [activeDepartmentId, setActiveDepartmentId] = useState(null);
@@ -57,14 +63,12 @@ export default function App() {
   const [myAlerts, setMyAlerts] = useState([]);
   const [supervisionAlertsCount, setSupervisionAlertsCount] = useState(0);
 
-  // 'home' | 'agenda' | 'import_csv' | 'reception' | 'display' | 'queue' | 'alerts' | 'efficiency' | 'admin' | 'profile'
   const [activeTab, setActiveTab] = useState('home');
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [selectedRoomDate, setSelectedRoomDate] = useState(null);
   const [bookingContext, setBookingContext] = useState(null);
   const [showPatientSearch, setShowPatientSearch] = useState(false);
 
-  // Toggle riservato al CEO per attivare/nascondere la spunta CUP ✓ nella plancia
   const [ceoShowCupBadge, setCeoShowCupBadge] = useState(false);
   const [uPressed, setUPressed] = useState(false);
 
@@ -84,7 +88,7 @@ export default function App() {
     try {
       localStorage.setItem('upoint_theme', theme);
     } catch {
-      // Ignora se storage non disponibile
+      // Ignora
     }
   }, [theme]);
 
@@ -142,7 +146,6 @@ export default function App() {
     }
   }, [profile, activeDepartmentId]);
 
-  // Aggiornamento in tempo reale dello stato pazienti della giornata (lampeggio Stanze)
   useEffect(() => {
     if (!profile || !activeDepartmentId) return;
 
@@ -163,7 +166,6 @@ export default function App() {
     };
   }, [profile, activeDepartmentId, clinics.length]);
 
-  // Ascolto in tempo reale delle segnalazioni personali + notifica sul dispositivo
   useEffect(() => {
     if (!profile) return;
 
@@ -210,13 +212,13 @@ export default function App() {
         return;
       }
     } catch {
-      // Fallback su Notification standard
+      // Fallback
     }
 
     try {
       new Notification(`Upoint — ${title}`, { body, icon: '/icon.svg' });
     } catch {
-      // Ignora se bloccato
+      // Ignora
     }
   }
 
@@ -390,7 +392,6 @@ export default function App() {
     }
   }
 
-  // Costruisce le Stanze raggruppando le prestazioni attive per room_id
   const rooms = useMemo(() => {
     const activeClinics = clinics
       .filter((c) => c.active)
@@ -555,7 +556,6 @@ export default function App() {
     return <Login />;
   }
 
-  // SCHERMATA DEDICATA AL RIPRISTINO PASSWORD DOPO CLIC SUL LINK EMAIL
   if (isRecoveryMode) {
     return (
       <div className="login-page">
@@ -645,7 +645,7 @@ export default function App() {
   const canAccessEfficiency = isCEO || isPrimario;
   const canSeeCupBadge = isNurseMaster || (isCEO && ceoShowCupBadge);
   const canSeeReception = isNurseMaster || isCEO;
-  const canSwitchDept = accessibleDepartments.length > 1;
+  const canSwitchDept = isCEO && accessibleDepartments.length > 1;
 
   const activeDept =
     accessibleDepartments.find((d) => d.id === activeDepartmentId) ||
@@ -736,31 +736,35 @@ export default function App() {
         />
       )}
 
-      {/* PLANCIA SUPERIORE UNICA (ZERO BARRA LATERALE) */}
+      {/* PLANCIA SUPERIORE UNICA */}
       <header className="up-topbar">
-        {/* SINISTRA: Tasto tattile U + point + Reparto + Aereo DMT */}
+        {/* SINISTRA: Solo U con punto rosso + Reparto (breve) + Aereo DMT */}
         <div className="up-topbar-left">
-          <div className="up-home-brand-wrap">
-            <button
-              type="button"
-              className={`up-tactile-u-btn ${isAwayFromHome ? 'is-away' : ''} ${
-                uPressed ? 'is-pressed' : ''
-              }`}
-              onClick={triggerTactileHome}
-              title="Torna alle Stanze"
-              aria-label="Torna alle Stanze"
-            >
-              <span className="up-tactile-u-glyph">U</span>
-            </button>
-            <button
-              type="button"
-              className="up-brand-point-btn"
-              onClick={triggerTactileHome}
-              title="Torna alle Stanze"
-            >
-              point
-            </button>
-          </div>
+          <button
+            type="button"
+            className={`up-tactile-u-btn ${isAwayFromHome ? 'is-away' : ''} ${
+              uPressed ? 'is-pressed' : ''
+            }`}
+            onClick={triggerTactileHome}
+            title="Torna alle Stanze"
+            aria-label="Torna alle Stanze"
+            style={{ position: 'relative' }}
+          >
+            <span className="up-tactile-u-glyph">U</span>
+            <span
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                right: 5,
+                bottom: 5,
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                background: '#ef4444',
+                boxShadow: '0 0 6px rgba(239, 68, 68, 0.85)',
+              }}
+            />
+          </button>
 
           {canSwitchDept ? (
             <select
@@ -771,15 +775,17 @@ export default function App() {
             >
               {accessibleDepartments.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.name}
+                  {formatShortDeptName(d.name)}
                 </option>
               ))}
             </select>
           ) : (
-            <span className="up-badge-role">{activeDept?.name || profile.role}</span>
+            <span className="up-badge-role">
+              {formatShortDeptName(activeDept?.name) || profile.role}
+            </span>
           )}
 
-          {/* Aereo DMT giallo — subito dopo il reparto, attivo anche su smartphone */}
+          {/* Aereo DMT giallo — subito dopo il reparto */}
           <DmtFlightLauncher profile={profile} theme={theme} />
         </div>
 
@@ -861,7 +867,7 @@ export default function App() {
           </button>
         </div>
 
-        {/* DESTRA: + Prenota, Agenda, Freccia Importa CSV (PC/Tablet), Icone Gestionali (PC/Tablet), Tema e Profilo */}
+        {/* DESTRA: + Prenota, Agenda, Freccia CSV, Icone Gestionali (PC/Tablet), Sole/Luna e Profilo */}
         <div className="up-topbar-right">
           <button
             type="button"
@@ -912,7 +918,6 @@ export default function App() {
             <span>Agenda</span>
           </button>
 
-          {/* Importa CSV — Freccia verso l'alto gialla piena (SOLO Tablet e PC) */}
           {canImportCsv && (
             <button
               type="button"
@@ -931,7 +936,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Efficientamento — SOLO Tablet e PC */}
           {canAccessEfficiency && (
             <button
               type="button"
@@ -952,7 +956,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Gestione Reparto — SOLO Tablet e PC */}
           {canManageClinics && (
             <button
               type="button"
@@ -969,7 +972,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Schermo Sala d'Attesa — SOLO CEO su Tablet e PC */}
           {isCEO && (
             <button
               type="button"
@@ -988,7 +990,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Switch rapido Giorno / Lavagna — Visibile sempre su tutti i dispositivi */}
           <button
             type="button"
             className="up-icon-btn"
@@ -1015,7 +1016,6 @@ export default function App() {
             )}
           </button>
 
-          {/* Profilo (Omino) — Visibile su tutti i dispositivi */}
           <button
             type="button"
             className={`up-icon-btn ${
@@ -1267,7 +1267,6 @@ export default function App() {
               <strong>Email:</strong> {profile.email}
             </p>
 
-            {/* Aspetto Giorno / Lavagna (sincronizzato anche con DMTdesk) */}
             <div
               style={{
                 padding: '12px 14px',
@@ -1308,7 +1307,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Attivazione notifiche sul dispositivo (iPhone PWA / Android / PC) */}
             <div
               style={{
                 padding: '12px 14px',
