@@ -2,7 +2,8 @@ window.DMT_BRIDGE = (function () {
   const DMT_TARGET = {
     supabaseUrl: "https://cxeunwzelvjgwhdbjbji.supabase.co",
     supabasePublishableKey: "sb_publishable_lP9fc-4ZPlNcC_g8F6WmBA_dz_bx0AK",
-    dmtDeskBaseUrl: "https://dmtdesk.vercel.app",
+    dmtDeskBaseUrl: "https://dmtdesk-beta.vercel.app",
+    upointReturnUrl: "https://upoint-alpha.vercel.app/",
     organi: {
       vescica: { label: "Vescica", sigla: "VES", colore: "giallo", hex: "#FACC15" },
       rene: { label: "Rene", sigla: "REN", colore: "verde", hex: "#22C55E" },
@@ -28,6 +29,20 @@ window.DMT_BRIDGE = (function () {
       }
     } catch (e) {}
     return DMT_TARGET.supabasePublishableKey;
+  }
+
+  function buildDmtUrl(pathWithQuery) {
+    try {
+      const u = new URL(pathWithQuery, DMT_TARGET.dmtDeskBaseUrl);
+      u.searchParams.set("u_back", DMT_TARGET.upointReturnUrl);
+      const currentTheme = document.body && document.body.getAttribute("data-theme");
+      if (currentTheme === "day" || currentTheme === "blackboard") {
+        u.searchParams.set("u_theme", currentTheme);
+      }
+      return u.toString();
+    } catch (e) {
+      return DMT_TARGET.dmtDeskBaseUrl + pathWithQuery;
+    }
   }
 
   async function inviaCasoSuDmt(payload) {
@@ -124,7 +139,7 @@ window.DMT_BRIDGE = (function () {
 
       '<div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">' +
       '<button type="button" id="dmtBridgeCancel" style="padding:10px 16px;border-radius:10px;border:1px solid #27272a;background:#18181d;color:#e4e4e7;font-weight:700;cursor:pointer;">Chiudi</button>' +
-      '<a id="dmtBridgeOpenLink" href="' + DMT_TARGET.dmtDeskBaseUrl + '/boarding.html" target="_blank" rel="noopener" style="display:none;padding:10px 16px;border-radius:10px;border:1px solid #22c55e;background:rgba(34,197,94,0.16);color:#4ade80;font-weight:800;text-decoration:none;font-size:13.5px;">Apri in DMTdesk ↗</a>' +
+      '<a id="dmtBridgeOpenLink" href="' + buildDmtUrl("/boarding.html") + '" target="_blank" rel="noopener" style="display:none;padding:10px 16px;border-radius:10px;border:1px solid #22c55e;background:rgba(34,197,94,0.16);color:#4ade80;font-weight:800;text-decoration:none;font-size:13.5px;">Apri in DMTdesk ↗</a>' +
       '<button type="button" id="dmtBridgeSend" style="padding:10px 20px;border-radius:10px;border:1px solid #eab308;background:#facc15;color:#09090b;font-weight:800;cursor:pointer;">Invia a DMTdesk</button>' +
       "</div>";
 
@@ -202,9 +217,9 @@ window.DMT_BRIDGE = (function () {
         sendBtn.style.display = "none";
 
         if (createdCase && createdCase.id) {
-          openLink.href = DMT_TARGET.dmtDeskBaseUrl + "/fly.html?id=" + encodeURIComponent(createdCase.id);
+          openLink.href = buildDmtUrl("/fly.html?id=" + encodeURIComponent(createdCase.id));
         } else {
-          openLink.href = DMT_TARGET.dmtDeskBaseUrl + "/boarding.html?data=" + encodeURIComponent(seduta);
+          openLink.href = buildDmtUrl("/boarding.html?data=" + encodeURIComponent(seduta));
         }
         openLink.style.display = "inline-block";
       } catch (err) {
