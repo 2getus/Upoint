@@ -1,110 +1,95 @@
-import { supabase } from '../services/supabaseClient';
+// Mappatura stanze/ambulatori Upoint -> metodica e distretto XWAY
+// E passaggio sicuro della sessione Supabase senza alcun dato paziente (PII) nell'URL.
 
-export const XWAY_BASE_URL = 'https://xway-radiology.vercel.app';
+export const XWAY_BASE_URL = 'https://xway-1e667xqts-2getus-7504.vercel.app';
 
-/**
- * Regola univoca di accesso a XWAY:
- * Abilitato SOLO se il reparto dell'utente è 'Radiologia' OPPURE ha xway_deroga === true.
- */
 export function isUserAuthorizedForXway(profile) {
   if (!profile) return false;
-  const dept = String(profile.reparto || profile.department_name || '').trim().toLowerCase();
+  const dept = String(profile.reparto || profile.department_name || '')
+    .trim()
+    .toLowerCase();
   const isRadiologia = dept === 'radiologia';
   const hasDeroga = profile.xway_deroga === true;
   return isRadiologia || hasDeroga;
 }
 
-/**
- * Mappatura Stanza Diagnostica / Ambulatoriale -> Parametri XWAY (?mod=...&distretto=...)
- * Aggiungi o modifica qui le stanze esatte configurate in Upoint.
- */
-export const XWAY_ROOM_MAPPINGS = [
-  { match: ['sala rmn prostata', 'rmn prostata', 'rm prostata'], mod: 'RMN', distretto: 'Prostata' },
-  { match: ['sala rmn fegato', 'rmn fegato', 'rm fegato'], mod: 'RMN', distretto: 'Fegato' },
-  { match: ['sala rmn mammella', 'rmn mammella', 'rm mammella'], mod: 'RMN', distretto: 'Mammella' },
-  { match: ['sala rmn rene', 'rmn rene', 'rm rene'], mod: 'RMN', distretto: 'Rene' },
-  { match: ['sala rmn pelvi', 'sala rmn ovaio', 'rmn pelvi', 'rmn ovaio'], mod: 'RMN', distretto: 'Pelvi' },
-  { match: ['sala rmn', 'rmn', 'risonanza'], mod: 'RMN', distretto: '' },
+export function resolveXwayParamsFromRoom(roomName = '') {
+  const name = String(roomName || '').trim().toLowerCase();
+  if (!name) return { mod: '', distretto: '' };
 
-  { match: ['sala tc fegato', 'tc fegato', 'tac fegato'], mod: 'TC', distretto: 'Fegato' },
-  { match: ['sala tc rene', 'uro-tc', 'uro tc', 'tc rene'], mod: 'TC', distretto: 'Rene' },
-  { match: ['sala tc polmone', 'tc torace', 'tc polmone'], mod: 'TC', distretto: 'Polmone' },
-  { match: ['sala tc colon', 'colon-tc', 'colon tc'], mod: 'TC', distretto: 'Colon' },
-  { match: ['sala tc', 'sala tac', 'tc', 'tac'], mod: 'TC', distretto: '' },
-
-  { match: ['stanza eco urologica', 'eco urologica', 'ecografia urologica', 'ambulatorio urologia', 'urologia'], mod: 'ETG', distretto: 'Urologico' },
-  { match: ['stanza eco tiroide', 'eco tiroide'], mod: 'ETG', distretto: 'Tiroide' },
-  { match: ['stanza eco mammella', 'eco mammella', 'senologia'], mod: 'ETG', distretto: 'Mammella' },
-  { match: ['stanza eco', 'sala eco', 'ecografia', 'etg'], mod: 'ETG', distretto: '' },
-
-  { match: ['sala rx torace', 'rx torace'], mod: 'RX', distretto: 'Torace' },
-  { match: ['sala rx', 'radiologia tradizionale', 'rx'], mod: 'RX', distretto: '' }
-];
-
-export function resolveXwayParamsFromRoom(roomName) {
-  const normalized = String(roomName || '').trim().toLowerCase();
-  if (!normalized) {
-    return { mod: '', distretto: '' };
+  let mod = '';
+  if (/\b(rmn|rm|risonanza)\b/.test(name)) {
+    mod = 'RMN';
+  } else if (/\b(tc|tac|tomografia)\b/.test(name)) {
+    mod = 'TC';
+  } else if (/\b(eco|etg|ecografia|ecografo)\b/.test(name)) {
+    mod = 'ETG';
+  } else if (/\b(rx|radiologia|radiografia|scheletro|torace)\b/.test(name)) {
+    mod = 'RX';
   }
 
-  for (let i = 0; i < XWAY_ROOM_MAPPINGS.length; i++) {
-    const entry = XWAY_ROOM_MAPPINGS[i];
-    const found = entry.match.some((kw) => normalized.includes(kw));
-    if (found) {
-      return {
-        mod: entry.mod || '',
-        distretto: entry.distretto || ''
-      };
-    }
-  }
+  let distretto = '';
+  if (name.includes('prostat')) distretto = mod === 'RMN' ? 'prostata' : '';
+  else if (name.includes('fegat') || name.includes('epatic')) distretto = mod === 'RMN' ? 'fegato_rm' : 'fegato';
+  else if (name.includes('mammell') || name.includes('senolog')) distretto = mod === 'RMN' ? 'mammella_rm' : 'mammella_us';
+  else if (name.includes('ren')) distretto = mod === 'RMN' ? 'rene_rm' : 'rene';
+  else if (name.includes('ovai') || name.includes('pelv') || name.includes('ginec')) distretto = mod === 'RMN' ? 'ovaio_rm' : 'ovaio_us';
+  else if (name.includes('polmon') || name.includes('torac')) distretto = mod === 'RX' ? 'torace_rx' : 'polmone';
+  else if (name.includes('colon')) distretto = 'colon';
+  else if (name.includes('tiroid') || name.includes('collo')) distretto = 'tiroide';
+  else if (name.includes('addom')) distretto = mod === 'RX' ? 'addome_rx' : 'addome_us';
+  else if (name.includes('osteo') || name.includes('ortoped')) distretto = 'osteo_rx';
 
-  return { mod: '', distretto: '' };
+  return { mod, distretto };
 }
 
-/**
- * Costruisce l'URL di apertura XWAY:
- * - Query string: SOLO ?mod=...&distretto=... (zero dati anagrafici paziente)
- * - Hash anchor: #u_token=... per SSO silenzioso
- */
-export function buildXwayTargetUrl({ mod = '', distretto = '', accessToken = '' } = {}) {
+function readSupabaseAccessTokenFromStorage() {
+  if (typeof window === 'undefined') return '';
   try {
-    const url = new URL(XWAY_BASE_URL);
-    if (mod) {
-      url.searchParams.set('mod', mod);
+    const storages = [window.localStorage, window.sessionStorage];
+    for (const store of storages) {
+      if (!store) continue;
+      for (let i = 0; i < store.length; i += 1) {
+        const key = store.key(i) || '';
+        if (key.startsWith('sb-') && key.endsWith('-auth-token')) {
+          const parsed = JSON.parse(store.getItem(key) || '{}');
+          if (parsed?.access_token) return parsed.access_token;
+          if (parsed?.currentSession?.access_token) return parsed.currentSession.access_token;
+        }
+      }
     }
-    if (distretto) {
-      url.searchParams.set('distretto', distretto);
-    }
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      url.searchParams.set('u_back', window.location.origin);
-    }
-    if (accessToken) {
-      url.hash = `u_token=${encodeURIComponent(accessToken)}`;
-    }
-    return url.toString();
   } catch {
-    return XWAY_BASE_URL;
+    // Ignora errori storage
   }
+  return '';
 }
 
-export async function openXwayInNewTab({ roomName = '', mod = '', distretto = '' } = {}) {
-  let token = '';
-  try {
-    const { data } = await supabase.auth.getSession();
-    token = data?.session?.access_token || '';
-  } catch {
-    token = '';
+export function buildXwayLaunchUrl({ roomName = '', mod = '', distretto = '' } = {}) {
+  const resolved = resolveXwayParamsFromRoom(roomName);
+  const finalMod = mod || resolved.mod;
+  const finalDistretto = distretto || resolved.distretto;
+
+  const url = new URL(XWAY_BASE_URL);
+  if (finalMod) url.searchParams.set('mod', finalMod);
+  if (finalDistretto) url.searchParams.set('distretto', finalDistretto);
+
+  if (typeof window !== 'undefined') {
+    url.searchParams.set('u_back', window.location.href);
+    const activeTheme = document.body?.getAttribute('data-theme');
+    if (activeTheme === 'day' || activeTheme === 'blackboard') {
+      url.searchParams.set('u_theme', activeTheme);
+    }
   }
 
-  const mapped = resolveXwayParamsFromRoom(roomName);
-  const finalMod = mod || mapped.mod;
-  const finalDistretto = distretto || mapped.distretto;
+  const accessToken = readSupabaseAccessTokenFromStorage();
+  if (accessToken) {
+    url.hash = `u_token=${encodeURIComponent(accessToken)}`;
+  }
 
-  const targetUrl = buildXwayTargetUrl({
-    mod: finalMod,
-    distretto: finalDistretto,
-    accessToken: token
-  });
+  return url.toString();
+}
 
+export function openXwayInNewTab(options = {}) {
+  const targetUrl = buildXwayLaunchUrl(options);
   window.open(targetUrl, '_blank', 'noopener,noreferrer');
 }
