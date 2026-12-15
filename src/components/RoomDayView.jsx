@@ -30,7 +30,6 @@ export default function RoomDayView({
   const [savingAction, setSavingAction] = useState(false);
   const [rescheduleAppt, setRescheduleAppt] = useState(null);
 
-  // DMT abilitati per l'utente corrente + selettore rapido se ne ha >= 2
   const [allowedDmtBoards, setAllowedDmtBoards] = useState([]);
   const [dmtPickerAppt, setDmtPickerAppt] = useState(null);
 
@@ -597,7 +596,6 @@ export default function RoomDayView({
                     {appt.missing_impegnativa && <span className="tag warn">No impegnativa</span>}
                   </div>
 
-                  {/* Icona XWAY compatta accanto al paziente chiamato ("Chiama in visita") */}
                   {isInVisit && (
                     <XwayLauncher
                       profile={profile}
