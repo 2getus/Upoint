@@ -30,7 +30,7 @@ export default function XwayLauncher({
     });
   }
 
-  // Variante compatta accanto al paziente chiamato ("Chiama PZ")
+  // Variante compatta accanto al paziente chiamato ("Chiama in visita")
   if (variant === 'patient-row') {
     return (
       <button
@@ -58,7 +58,7 @@ export default function XwayLauncher({
     );
   }
 
-  // Variante standard nella barra superiore / dashboard di Upoint
+  // Variante standard 42x42 nella barra superiore di Upoint (solo pittogramma X con tratteggio)
   return (
     <button
       type="button"
