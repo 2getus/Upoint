@@ -3,6 +3,7 @@ import { supabase } from '../services/supabaseClient';
 import { formatDateISO, formatDateIT } from '../engine/scheduling';
 import { printPatientReminderA4, printRoomDayListA4 } from '../engine/printA4';
 import RescheduleModal from './RescheduleModal';
+import XwayLauncher from './XwayLauncher';
 
 function formatDurationMinutes(startIso, endIso) {
   if (!startIso || !endIso) return null;
@@ -476,7 +477,7 @@ export default function RoomDayView({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button type="button" className="up-btn outline" onClick={() => shiftDay(-1)}>
-            &larr;
+            ←
           </button>
           <input
             type="date"
@@ -486,7 +487,7 @@ export default function RoomDayView({
             style={{ textAlign: 'center', fontWeight: 600 }}
           />
           <button type="button" className="up-btn outline" onClick={() => shiftDay(1)}>
-            &rarr;
+            →
           </button>
         </div>
       </div>
@@ -515,6 +516,7 @@ export default function RoomDayView({
           const isNoShow = appt.visit_status === 'no_show';
           const activityColor = appt.clinics?.color || '#ea580c';
           const activityName = appt.clinics?.name || 'Prestazione';
+          const xwayRoomContext = `${room.name || ''} ${activityName}`.trim();
           const durationMin = isCompleted
             ? formatDurationMinutes(appt.called_at, appt.completed_at)
             : null;
@@ -594,6 +596,15 @@ export default function RoomDayView({
                     {appt.is_extra_slot && <span className="tag extra">EXTRA</span>}
                     {appt.missing_impegnativa && <span className="tag warn">No impegnativa</span>}
                   </div>
+
+                  {/* Icona XWAY compatta accanto al paziente chiamato ("Chiama in visita") */}
+                  {isInVisit && (
+                    <XwayLauncher
+                      profile={profile}
+                      roomName={xwayRoomContext}
+                      variant="patient-row"
+                    />
+                  )}
 
                   {!isCompleted && (
                     <button
@@ -687,8 +698,24 @@ export default function RoomDayView({
                         gap: 8,
                       }}
                     >
-                      <div style={{ fontSize: 12, fontWeight: 700, color: '#86efac' }}>
-                        Concludi visita e registra tempo refertazione:
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, fontWeight: 700, color: '#86efac' }}>
+                          Concludi visita e registra tempo refertazione:
+                        </div>
+
+                        <XwayLauncher
+                          profile={profile}
+                          roomName={xwayRoomContext}
+                          variant="patient-row"
+                        />
                       </div>
 
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
