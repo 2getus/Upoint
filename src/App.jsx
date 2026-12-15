@@ -817,7 +817,7 @@ export default function App() {
             </span>
           )}
 
-          {/* Barra modulare suite esterne: DMTdesk -> XWAY (senza spazi vuoti se ne è attivo solo uno) */}
+          {/* Barra modulare suite esterne: DMTdesk + XWAY (indipendenti e affiancate) */}
           <ExternalSuitesBar
             profile={effectiveProfileForSuites}
             theme={theme}
@@ -1340,7 +1340,7 @@ export default function App() {
             >
               <div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Tema grafico (Upoint + DMTdesk)
+                  Tema grafico (Upoint + DMTdesk + XWAY)
                 </div>
                 <div className="up-muted" style={{ fontSize: 12 }}>
                   Scegli tra modalità Lavagna (scura) e Giorno (bianca).
