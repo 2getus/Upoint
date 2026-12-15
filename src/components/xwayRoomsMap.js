@@ -1,7 +1,7 @@
 // Mappatura stanze/ambulatori Upoint -> metodica e distretto XWAY
 // E passaggio sicuro della sessione Supabase senza alcun dato paziente (PII) nell'URL.
 
-export const XWAY_BASE_URL = 'https://xway-1e667xqts-2getus-7504.vercel.app';
+export const XWAY_BASE_URL = 'https://xway-delta.vercel.app';
 
 export function isUserAuthorizedForXway(profile) {
   if (!profile) return false;
