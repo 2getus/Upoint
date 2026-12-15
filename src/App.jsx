@@ -680,7 +680,7 @@ export default function App() {
 
   const effectiveProfileForSuites = {
     ...profile,
-    reparto: profile.reparto || activeDept?.name || '',
+    reparto: activeDept?.name || profile.reparto || '',
   };
 
   const isAwayFromHome =
