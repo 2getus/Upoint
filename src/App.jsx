@@ -15,7 +15,7 @@ import DayOverview from './components/DayOverview';
 import AgendaCsvImport from './components/AgendaCsvImport';
 import PatientSearchModal from './components/PatientSearchModal';
 import EfficiencyDashboard from './components/efficiency/EfficiencyDashboard';
-import DmtFlightLauncher from './components/DmtFlightLauncher';
+import ExternalSuitesBar from './components/ExternalSuitesBar';
 import './styles/upoint.css';
 
 function formatShortDeptName(name) {
@@ -272,10 +272,19 @@ export default function App() {
     setLoadingAuth(true);
     const { data } = await supabase
       .from('profiles')
-      .select('*')
+      .select('*, departments:department_id(id, name)')
       .eq('id', userId)
       .single();
-    setProfile(data || null);
+
+    if (data) {
+      const deptName = data.departments?.name || data.reparto || '';
+      setProfile({
+        ...data,
+        reparto: deptName,
+      });
+    } else {
+      setProfile(null);
+    }
     setLoadingAuth(false);
   }
 
@@ -669,6 +678,11 @@ export default function App() {
     accessibleDepartments.find((d) => d.id === activeDepartmentId) ||
     allDepartments.find((d) => d.id === activeDepartmentId);
 
+  const effectiveProfileForSuites = {
+    ...profile,
+    reparto: profile.reparto || activeDept?.name || '',
+  };
+
   const isAwayFromHome =
     activeTab !== 'home' || Boolean(selectedRoom) || Boolean(bookingContext);
 
@@ -756,7 +770,7 @@ export default function App() {
 
       {/* PLANCIA SUPERIORE UNICA */}
       <header className="up-topbar">
-        {/* SINISTRA: Coppia tattile U (punto rosso) + Reparto + Aereo DMT */}
+        {/* SINISTRA: Coppia tattile U (punto rosso) + Reparto + App Esterne (DMTdesk -> XWAY) */}
         <div className="up-topbar-left">
           <button
             type="button"
@@ -803,8 +817,12 @@ export default function App() {
             </span>
           )}
 
-          {/* Aereo DMT tattile 42x42 identico alla U */}
-          <DmtFlightLauncher profile={profile} theme={theme} />
+          {/* Barra modulare suite esterne: DMTdesk -> XWAY (senza spazi vuoti se ne è attivo solo uno) */}
+          <ExternalSuitesBar
+            profile={effectiveProfileForSuites}
+            theme={theme}
+            activeRoomName={selectedRoom?.name || ''}
+          />
         </div>
 
         {/* CENTRO: Croce rossa Prenota + Spie vive di stato (✓ CUP, ! Segnalazioni, Accettazione, Cerca) */}
@@ -1096,7 +1114,7 @@ export default function App() {
         ) : selectedRoom ? (
           <RoomDayView
             room={selectedRoom}
-            profile={profile}
+            profile={effectiveProfileForSuites}
             initialDate={selectedRoomDate}
             onBookFollowUp={(appt) =>
               setBookingContext({ clinic: null, patient: appt, isWalkIn: false })
@@ -1409,7 +1427,7 @@ export default function App() {
                     Spia CUP (✓) nella barra superiore
                   </div>
                   <div className="up-muted" style={{ fontSize: 12 }}>
-                    Attiva solo se vuoi supportare l&apos;Infermiere Master nella schedulazione.
+                    Attiva solo se vuoi supportare l'Infermiere Master nella schedulazione.
                   </div>
                 </div>
                 <button
