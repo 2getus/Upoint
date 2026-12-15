@@ -2,7 +2,11 @@ import React from 'react';
 import DmtFlightLauncher from './DmtFlightLauncher';
 import XwayLauncher from './XwayLauncher';
 
-export default function ExternalSuitesBar({ profile, theme = 'blackboard', activeRoomName = '' }) {
+export default function ExternalSuitesBar({
+  profile,
+  theme,
+  activeRoomName = ''
+}) {
   return (
     <div
       style={{
@@ -12,13 +16,15 @@ export default function ExternalSuitesBar({ profile, theme = 'blackboard', activ
         flexShrink: 0
       }}
     >
-      {/* 1. DMTdesk */}
+      {/* 1. DMTdesk (aereo giallo) */}
       <DmtFlightLauncher profile={profile} theme={theme} />
 
-      {/* 2. XWAY (immediatamente dopo DMTdesk; zero spazi vuoti se DMTdesk non è visibile) */}
-      <XwayLauncher profile={profile} roomName={activeRoomName} variant="topbar" />
-
-      {/* 3. Predisposizione futura: RefU / altri pacchetti esterni */}
+      {/* 2. XWAY (icona X con tratteggio autostradale — visibile solo a Radiologia o xway_deroga) */}
+      <XwayLauncher
+        profile={profile}
+        roomName={activeRoomName}
+        variant="topbar"
+      />
     </div>
   );
 }
