@@ -1,6 +1,10 @@
 import React from 'react';
 import XwayIcon from './XwayIcon';
-import { isUserAuthorizedForXway, openXwayInNewTab, resolveXwayParamsFromRoom } from './xwayRoomsMap';
+import {
+  isUserAuthorizedForXway,
+  openXwayInNewTab,
+  resolveXwayParamsFromRoom
+} from './xwayRoomsMap';
 
 export default function XwayLauncher({
   profile,
@@ -30,7 +34,6 @@ export default function XwayLauncher({
     });
   }
 
-  // Variante compatta accanto al paziente chiamato ("Chiama in visita")
   if (variant === 'patient-row') {
     return (
       <button
@@ -58,7 +61,6 @@ export default function XwayLauncher({
     );
   }
 
-  // Variante standard 42x42 nella barra superiore di Upoint (solo pittogramma X con tratteggio)
   return (
     <button
       type="button"
