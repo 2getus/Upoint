@@ -1,6 +1,10 @@
 import React from 'react';
 
-export default function XwayIcon({ size = 24, accentColor = '#f59e0b', strokeColor = '#f2f0eb' }) {
+export default function XwayIcon({
+  size = 24,
+  strokeColor = '#f2f0eb',
+  accentColor = '#f59e0b'
+}) {
   return (
     <svg
       width={size}
@@ -8,9 +12,7 @@ export default function XwayIcon({ size = 24, accentColor = '#f59e0b', strokeCol
       viewBox="0 0 32 32"
       fill="none"
       aria-hidden="true"
-      style={{ display: 'block', flexShrink: 0 }}
     >
-      {/* X maiuscola geometrica */}
       <path
         d="M5 4L27 28"
         stroke={strokeColor}
@@ -23,7 +25,6 @@ export default function XwayIcon({ size = 24, accentColor = '#f59e0b', strokeCol
         strokeWidth="3.4"
         strokeLinecap="round"
       />
-      {/* Trattini verticali autostradali nel triangolo inferiore della X */}
       <line
         x1="16"
         y1="19.5"
