@@ -8,7 +8,7 @@ export function isUserAuthorizedForXway(profile) {
   const dept = String(profile.reparto || profile.department_name || '')
     .trim()
     .toLowerCase();
-  const isRadiologia = dept === 'radiologia';
+  const isRadiologia = dept.includes('radiologia');
   const hasDeroga = profile.xway_deroga === true;
   return isRadiologia || hasDeroga;
 }
