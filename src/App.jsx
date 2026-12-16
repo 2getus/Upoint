@@ -678,9 +678,19 @@ export default function App() {
     accessibleDepartments.find((d) => d.id === activeDepartmentId) ||
     allDepartments.find((d) => d.id === activeDepartmentId);
 
+  const hasRadiologyAccess =
+    String(activeDept?.name || profile.reparto || '')
+      .toLowerCase()
+      .includes('radiologia') ||
+    accessibleDepartments.some((d) =>
+      String(d.name || '').toLowerCase().includes('radiologia')
+    );
+
   const effectiveProfileForSuites = {
     ...profile,
-    reparto: activeDept?.name || profile.reparto || '',
+    reparto: hasRadiologyAccess
+      ? 'Radiologia'
+      : activeDept?.name || profile.reparto || '',
   };
 
   const isAwayFromHome =
@@ -769,9 +779,15 @@ export default function App() {
       )}
 
       {/* PLANCIA SUPERIORE UNICA */}
-      <header className="up-topbar">
+      <header
+        className="up-topbar"
+        style={{ flexWrap: 'wrap', rowGap: 6 }}
+      >
         {/* SINISTRA: Coppia tattile U (punto rosso) + Reparto + App Esterne (DMTdesk -> XWAY) */}
-        <div className="up-topbar-left">
+        <div
+          className="up-topbar-left"
+          style={{ flexWrap: 'wrap', gap: 6, maxWidth: '100%' }}
+        >
           <button
             type="button"
             className={`up-tactile-u-btn ${isAwayFromHome ? 'is-away' : ''} ${
@@ -817,7 +833,7 @@ export default function App() {
             </span>
           )}
 
-          {/* Barra modulare suite esterne: DMTdesk + XWAY (indipendenti e affiancate) */}
+          {/* Barra modulare suite esterne: DMTdesk + XWAY (visibile anche su mobile ai medici radiologi) */}
           <ExternalSuitesBar
             profile={effectiveProfileForSuites}
             theme={theme}
