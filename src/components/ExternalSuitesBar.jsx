@@ -9,11 +9,14 @@ export default function ExternalSuitesBar({
 }) {
   return (
     <div
+      className="up-external-suites-bar"
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: 8,
-        flexShrink: 0
+        gap: 6,
+        flexShrink: 0,
+        position: 'relative',
+        zIndex: 5
       }}
     >
       {/* 1. DMTdesk (aereo giallo) */}
