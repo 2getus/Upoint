@@ -846,8 +846,26 @@ body {
   }
 
   .up-topbar {
-    padding: 9px 10px;
+    padding: 8px 10px;
     gap: 6px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .up-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .up-external-suites-bar {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
   }
 
   .up-brand-point-btn {
