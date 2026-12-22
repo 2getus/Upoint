@@ -1,11 +1,77 @@
 import { formatDateIT } from './scheduling';
 
+const CODE128_PATTERNS = [
+  '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
+  '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
+  '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
+  '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
+  '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
+  '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
+  '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
+  '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
+  '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
+  '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
+  '114131', '311141', '411131', '211412', '211214', '211412', '2331112',
+];
+
+function sanitizeBarcodeText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E\t]/g, ' ')
+    .trim();
+}
+
+function buildCode128Svg(payload, { width = 180, height = 30 } = {}) {
+  const clean = sanitizeBarcodeText(payload);
+  if (!clean) return '';
+
+  const START_B = 104;
+  const STOP_CODE = 106;
+  const codes = [START_B];
+
+  for (let i = 0; i < clean.length; i++) {
+    const code = clean.charCodeAt(i);
+    if (code === 9) {
+      codes.push(9); // TAB (ASCII HT)
+    } else if (code >= 32 && code <= 126) {
+      codes.push(code - 32);
+    } else {
+      codes.push(0); // spazio
+    }
+  }
+
+  let checksum = START_B;
+  for (let i = 1; i < codes.length; i++) {
+    checksum += codes[i] * i;
+  }
+  checksum %= 103;
+
+  const sequence = [...codes, checksum, STOP_CODE];
+  let bars = '';
+  let x = 0;
+
+  sequence.forEach((codeIdx) => {
+    const pattern = CODE128_PATTERNS[codeIdx] || CODE128_PATTERNS[0];
+    for (let j = 0; j < pattern.length; j++) {
+      const moduleWidth = Number(pattern[j]) || 1;
+      if (j % 2 === 0) {
+        bars += `<rect x="${x}" y="0" width="${moduleWidth}" height="${height}" fill="#111111" />`;
+      }
+      x += moduleWidth;
+    }
+  });
+
+  const totalWidth = Math.max(x, 1);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${height}" width="${width}" height="${height}" style="display:block;max-width:100%;margin-top:4px;">${bars}</svg>`;
+}
+
 function escapeHtml(str) {
   return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 function formatLongDateIT(isoDate) {
@@ -326,11 +392,15 @@ function openPrintWindow(title, bodyHtml) {
       border-bottom: 1.5px solid #111111;
       text-align: left;
     }
+    table.agenda-table tbody tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
     table.agenda-table tbody tr:nth-child(even) {
       background: #f4f4f5;
     }
     table.agenda-table tbody td {
-      padding: 7px 6px;
+      padding: 8px 6px;
       border-bottom: 1px solid #d4d4d8;
       vertical-align: middle;
     }
@@ -350,6 +420,12 @@ function openPrintWindow(title, bodyHtml) {
       font-weight: 800;
       font-size: 12.5px;
       color: #000000;
+    }
+    .barcode-caption {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 8.5px;
+      color: #52525b;
+      margin-top: 2px;
     }
     .td-dob {
       width: 82px;
@@ -466,7 +542,7 @@ export function printPatientReminderA4({
     .map(
       (item) => `
         <li>
-          <span class="chk-box">[ &nbsp; ]</span>
+          <span class="chk-box">[   ]</span>
           <span>${escapeHtml(item)}</span>
         </li>
       `
@@ -569,6 +645,7 @@ export function printRoomDayListA4({
   dateISO,
   appointments = [],
   departmentName = 'AOM LIGURIA — AMBULATORIO URO-ONCOLOGIA',
+  includeSlashInDob = true,
 }) {
   const dateLong = formatLongDateIT(dateISO);
   const dateShort = formatDateIT(dateISO);
@@ -585,11 +662,22 @@ export function printRoomDayListA4({
 
   const rowsHtml =
     appointments.length === 0
-      ? `<tr><td colspan="6" style="text-align:center;padding:18px;color:#52525b;">Nessun paziente programmato in questa data.</td></tr>`
+      ? `<tr><td colspan="7" style="text-align:center;padding:18px;color:#52525b;">Nessun paziente programmato in questa data.</td></tr>`
       : appointments
           .map((appt) => {
             const fullName = `${String(appt.patient_last_name || '').toUpperCase()} ${appt.patient_first_name || ''}`.trim();
-            const dob = appt.patient_dob ? formatDateIT(appt.patient_dob) : '—';
+            const dob = appt.patient_dob ? formatDateIT(appt.patient_dob) : '';
+            const dobDisplay = dob || '—';
+            const dobForBarcode = dob
+              ? includeSlashInDob
+                ? dob
+                : dob.replace(/\//g, '')
+              : '';
+            const scanPayload = dobForBarcode
+              ? `${fullName.toUpperCase()}\t${dobForBarcode}`
+              : fullName.toUpperCase();
+            const barcodeSvg = buildCode128Svg(scanPayload, { width: 175, height: 28 });
+
             const clinic = appt.clinics?.name || '—';
             const badges = [
               appt.is_extra_slot ? '<span class="badge-neg">EXTRA</span>' : '',
@@ -605,8 +693,12 @@ export function printRoomDayListA4({
               <tr>
                 <td class="td-check">☐</td>
                 <td class="td-time">${escapeHtml(String(appt.appointment_time || '').slice(0, 5))}</td>
-                <td class="td-patient">${escapeHtml(fullName)}</td>
-                <td class="td-dob">${escapeHtml(dob)}</td>
+                <td class="td-patient">
+                  <div>${escapeHtml(fullName)}</div>
+                  ${barcodeSvg}
+                  <div class="barcode-caption">${escapeHtml(fullName.toUpperCase())}${dobForBarcode ? ' ⇥ ' + escapeHtml(dobForBarcode) : ''}</div>
+                </td>
+                <td class="td-dob">${escapeHtml(dobDisplay)}</td>
                 <td>${escapeHtml(clinic)}</td>
                 <td>${notesCell}</td>
                 <td style="width:92px;"><span class="sign-line">[__________]</span></td>
@@ -631,7 +723,7 @@ export function printRoomDayListA4({
 
     <div class="list-hero">
       <h1 class="list-title">Elenco Pazienti Ambulatoriali</h1>
-      <div class="list-sub">${escapeHtml(roomName)} &bull; ${escapeHtml(dateLong)}</div>
+      <div class="list-sub">${escapeHtml(roomName)} • ${escapeHtml(dateLong)}</div>
     </div>
 
     <div class="kpi-strip">
@@ -645,7 +737,7 @@ export function printRoomDayListA4({
         <tr>
           <th class="td-check">✓</th>
           <th style="width:50px;">Ora</th>
-          <th>Paziente</th>
+          <th>Paziente & Barcode ISESweb</th>
           <th style="width:82px;">Data Nascita</th>
           <th>Prestazione</th>
           <th>Note e Indicazioni Cliniche</th>
