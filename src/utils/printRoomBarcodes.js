@@ -1,5 +1,5 @@
-// Generatore SVG Code 128B + foglio di stampa A4 per stanza (Upoint -> ISESweb)
-// Payload: "COGNOME NOME\tGG/MM/AAAA" (una sola passata su casella 1 + casella 2)
+// Generatore SVG Code 128B/A + foglio di stampa A4 per stanza (Upoint -> ISESweb)
+// Payload: "COGNOME NOME\t\t\tGG/MM/AAAA" (3 TAB reali via Code 128 Set A)
 
 const CODE128_PATTERNS = [
   "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312",
@@ -19,6 +19,9 @@ const CODE128_PATTERNS = [
 ];
 
 const START_B = 104;
+const CODE_A = 101;
+const CODE_B = 100;
+const TAB_IN_SET_A = 73; // Vero ASCII 09 (HT / TAB) in Code 128 Set A
 const STOP_CODE = 106;
 
 function sanitizeBarcodeText(text) {
@@ -37,7 +40,7 @@ export function formatDobItalian(dob) {
   return s;
 }
 
-export function buildIsesScanPayload(patient, { separator = "\t", dobFormat = "slash" } = {}) {
+export function buildIsesScanPayload(patient, { separator = "\t\t\t", dobFormat = "slash" } = {}) {
   const last = String(patient?.cognome ?? patient?.lastName ?? patient?.last_name ?? "").trim();
   const first = String(patient?.nome ?? patient?.firstName ?? patient?.first_name ?? "").trim();
   const fullName = [last, first].filter(Boolean).join(" ").toUpperCase();
@@ -45,7 +48,7 @@ export function buildIsesScanPayload(patient, { separator = "\t", dobFormat = "s
   let dob = formatDobItalian(patient?.dataNascita ?? patient?.dob ?? patient?.birth_date ?? "");
   if (dobFormat === "compact") dob = dob.replace(/\//g, "");
 
-  return sanitizeBarcodeText(`${fullName}${separator}${dob}`);
+  return sanitizeBarcodeText(dob ? `${fullName}${separator}${dob}` : fullName);
 }
 
 export function renderCode128Svg(payload, { height = 44, moduleWidth = 1.6, quietZone = 8 } = {}) {
@@ -54,11 +57,13 @@ export function renderCode128Svg(payload, { height = 44, moduleWidth = 1.6, quie
 
   for (let i = 0; i < clean.length; i++) {
     const code = clean.charCodeAt(i);
-    if (code < 32) {
-      // Mappa ASCII di controllo (es. TAB=9 -> 73 in Code 128B) per compatibilità lettori
-      codes.push(code + 64);
-    } else {
+    if (code === 9) {
+      // Passa a Set A, inserisce il vero TAB, poi torna a Set B
+      codes.push(CODE_A, TAB_IN_SET_A, CODE_B);
+    } else if (code >= 32 && code <= 126) {
       codes.push(code - 32);
+    } else {
+      codes.push(0); // spazio
     }
   }
 
@@ -92,17 +97,17 @@ export function renderCode128Svg(payload, { height = 44, moduleWidth = 1.6, quie
 
 function escapeHtml(value) {
   return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/&/g, "&")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
+    .replace(/"/g, """);
 }
 
 export function printRoomPatientsA4({
   roomName = "Stanza",
   dateLabel = "",
   patients = [],
-  separator = "\t",
+  separator = "\t\t\t",
   dobFormat = "slash"
 } = {}) {
   const win = window.open("", "_blank", "width=900,height=700");
