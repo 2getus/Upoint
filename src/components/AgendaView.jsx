@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { printRoomPatientsA4 } from '../utils/printRoomBarcodeA4';
 
 export default function AgendaView({
   appointments = [],
@@ -8,9 +9,44 @@ export default function AgendaView({
   onDelete,
 }) {
   const [notesDraft, setNotesDraft] = useState({});
+  const [includeSlash, setIncludeSlash] = useState(true);
 
   const getNoteValue = (app) =>
     notesDraft[app.id] !== undefined ? notesDraft[app.id] : (app.nurseNote || '');
+
+  const handlePrintByRoom = () => {
+    const grouped = appointments.reduce((acc, app) => {
+      const room = app.roomName || 'Stanza non assegnata';
+      if (!acc[room]) acc[room] = [];
+      acc[room].push({
+        ora: app.start
+          ? new Date(app.start).toLocaleTimeString('it-IT', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : '—',
+        fullName: app.patientDisplay || 'PAZIENTE',
+        dob: app.birthDate || app.dataNascita || app.dob || app.patientDob || '',
+        pathwayName: app.pathwayName || '',
+        doctorName: app.doctorName || '',
+      });
+      return acc;
+    }, {});
+
+    const rooms = Object.keys(grouped);
+    if (rooms.length === 0) return;
+
+    // Se c'è una sola stanza apre direttamente quel foglio A4;
+    // se ce ne sono più di una, stampa il foglio per ciascuna stanza.
+    rooms.forEach((roomName) => {
+      printRoomPatientsA4({
+        roomName,
+        patients: grouped[roomName],
+        dateLabel: new Date().toLocaleDateString('it-IT'),
+        includeSlashInDob: includeSlash,
+      });
+    });
+  };
 
   if (appointments.length === 0) {
     return (
@@ -22,6 +58,57 @@ export default function AgendaView({
 
   return (
     <section style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* Barra stampa A4 con barcode */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          padding: '10px 12px',
+          borderRadius: '10px',
+          backgroundColor: 'var(--bg-card)',
+          border: '1px solid var(--border-color)',
+        }}
+      >
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            fontSize: '12px',
+            color: 'var(--text-secondary)',
+            cursor: 'pointer',
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={includeSlash}
+            onChange={(e) => setIncludeSlash(e.target.checked)}
+          />
+          Data con barre (<code>GG/MM/AAAA</code>) nel barcode
+        </label>
+
+        <button
+          type="button"
+          onClick={handlePrintByRoom}
+          style={{
+            height: '36px',
+            padding: '0 14px',
+            borderRadius: '8px',
+            border: '1px solid var(--border-color)',
+            backgroundColor: 'var(--btn-primary-bg)',
+            color: 'var(--btn-primary-text)',
+            fontWeight: '700',
+            cursor: 'pointer',
+            fontSize: '13px',
+          }}
+        >
+          🖨️ Stampa fogli A4 (barcode)
+        </button>
+      </div>
+
       {appointments.map((app) => {
         const startDate = app.start ? new Date(app.start) : null;
         const dateStr = startDate
