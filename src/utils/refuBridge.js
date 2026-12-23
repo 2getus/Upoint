@@ -2,7 +2,7 @@
 // Bridge bidirezionale Upoint <-> RefU con controllo permessi CEO (gbadano)
 
 const DEFAULT_REFU_URL =
-  import.meta.env.VITE_REFU_URL || 'https://refu.vercel.app';
+  import.meta.env.VITE_REFU_URL || 'https://refu-gamma.vercel.app';
 
 export function isCeoGbadano(profile) {
   if (!profile) return false;
