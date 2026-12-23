@@ -9,6 +9,12 @@ const BASE_ROLES = ['Medico', 'Infermiere'];
 
 const isAdminRole = (r) => r === 'CEO' || r === 'Admin';
 const roleDisplayLabel = (r) => (isAdminRole(r) ? 'Admin' : r);
+const isCeoGbadanoProfile = (p) => {
+  if (!p) return false;
+  const u = String(p.username || '').trim().toLowerCase();
+  const e = String(p.email || '').trim().toLowerCase();
+  return u === 'gbadano' || e.startsWith('gbadano@') || p.role === 'CEO';
+};
 
 function extractSurname(fullName = '', username = '') {
   const clean = String(fullName || '')
@@ -27,6 +33,7 @@ export default function UsersPanel({
   activeDeptName = 'Reparto',
 }) {
   const isAdmin = isAdminRole(profile?.role);
+  const isCeoGbadano = isCeoGbadanoProfile(profile);
   const isPrimario =
     profile?.role === 'Medico Master' && Boolean(profile?.can_efficiency) && !isAdmin;
   const isMedicoMaster = profile?.role === 'Medico Master' && !isPrimario && !isAdmin;
@@ -34,7 +41,6 @@ export default function UsersPanel({
   const isCoordinator =
     profile?.role === 'Infermiere Master' && Boolean(profile?.is_coordinator) && !isAdmin;
 
-  // Il CEO inserisce l'utente senza legarlo al reparto aperto; gli altri operano solo nel proprio reparto
   const creatableRoles = useMemo(() => {
     if (isAdmin) return ['Medico', 'Medico Master', 'Infermiere', 'Infermiere Master', 'CEO'];
     if (isPrimario) return ['Medico', 'Medico Master', 'Infermiere', 'Infermiere Master'];
@@ -49,22 +55,18 @@ export default function UsersPanel({
   const [dmtBoards, setDmtBoards] = useState([]);
   const [userDmtMap, setUserDmtMap] = useState({});
 
-  // Ricerca per cognome + pagina utente selezionato
   const [searchSurname, setSearchSurname] = useState('');
   const [selectedUserId, setSelectedUserId] = useState(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  // Bozze modifiche profili
   const [userDrafts, setUserDrafts] = useState({});
   const [userExtraDrafts, setUserExtraDrafts] = useState({});
   const [userDmtDrafts, setUserDmtDrafts] = useState({});
   const [savingUserId, setSavingUserId] = useState(null);
 
-  // Conferma eliminazione utente
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState(null);
   const [deletingUserId, setDeletingUserId] = useState(null);
 
-  // Modifica dati anagrafici utente
   const [editingUserId, setEditingUserId] = useState(null);
   const [editFullName, setEditFullName] = useState('');
   const [editUsername, setEditUsername] = useState('');
@@ -72,7 +74,6 @@ export default function UsersPanel({
   const [userEditMsg, setUserEditMsg] = useState('');
   const [userEditErr, setUserEditErr] = useState('');
 
-  // Creazione nuovo utente
   const [newFullName, setNewFullName] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -113,6 +114,7 @@ export default function UsersPanel({
       ...u,
       can_efficiency: u.role === 'Medico Master' ? Boolean(u.can_efficiency) : false,
       is_coordinator: u.role === 'Infermiere Master' ? Boolean(u.is_coordinator) : false,
+      can_use_refu: Boolean(u.can_use_refu),
     }));
 
     const deptAccessMap = {};
@@ -256,7 +258,6 @@ export default function UsersPanel({
     const cleanEmail =
       newEmail.trim().toLowerCase() || `${cleanUsername}@upoint.local`;
 
-    // Il CEO inserisce l'utente senza legarlo al reparto aperto: lo sceglierà nella scheda utente
     const targetDept = isAdmin
       ? null
       : profile?.department_id || activeDepartmentId || null;
@@ -311,6 +312,7 @@ export default function UsersPanel({
           active: true,
           can_efficiency: false,
           is_coordinator: false,
+          can_use_refu: false,
         };
 
         const { error: upsertErr } = await supabase
@@ -394,6 +396,9 @@ export default function UsersPanel({
 
     if ('can_efficiency' in cleanUpdates && !isAdmin) {
       delete cleanUpdates.can_efficiency;
+    }
+    if ('can_use_refu' in cleanUpdates && !isCeoGbadano) {
+      delete cleanUpdates.can_use_refu;
     }
 
     const effectiveNextRole = cleanUpdates.role || currentMerged.role;
@@ -505,6 +510,7 @@ export default function UsersPanel({
       if (sanitizedFields) {
         if (merged.role !== 'Medico Master') sanitizedFields.can_efficiency = false;
         if (merged.role !== 'Infermiere Master') sanitizedFields.is_coordinator = false;
+        if (!isCeoGbadano) delete sanitizedFields.can_use_refu;
 
         if (sanitizedFields.can_efficiency === true && merged.department_id) {
           const prevPrimario = users.find(
@@ -623,6 +629,8 @@ export default function UsersPanel({
     const isNurseTarget = NURSE_ROLES.includes(effectiveUser.role);
     const isTargetPrimario = isMedicoMasterTarget && Boolean(effectiveUser.can_efficiency);
     const isTargetCoordinator = isInfermiereMasterTarget && Boolean(effectiveUser.is_coordinator);
+    const isTargetGbadano = isCeoGbadanoProfile(effectiveUser);
+    const isTargetRefuEnabled = isTargetGbadano ? true : Boolean(effectiveUser.can_use_refu);
 
     const otherPrimarioInDept = isMedicoMasterTarget
       ? findOtherPrimarioInDept(effectiveUser.department_id, u.id)
@@ -699,6 +707,18 @@ export default function UsersPanel({
                     }}
                   >
                     Coordinatore
+                  </span>
+                )}
+                {isCeoGbadano && isTargetRefuEnabled && (
+                  <span
+                    className="tag"
+                    style={{
+                      background: 'rgba(220, 38, 38, 0.18)',
+                      color: '#fca5a5',
+                      border: '1px solid rgba(220, 38, 38, 0.45)',
+                    }}
+                  >
+                    RefU
                   </span>
                 )}
                 {hasUnsavedChanges && (
@@ -895,6 +915,35 @@ export default function UsersPanel({
             </select>
           </label>
         ) : null}
+
+        {/* ACCESSO REFU (solo CEO / gbadano) */}
+        {isCeoGbadano && (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 13,
+              fontWeight: 600,
+              padding: '10px',
+              borderRadius: 10,
+              background: isTargetRefuEnabled ? 'rgba(220, 38, 38, 0.12)' : '#18181d',
+              border: isTargetRefuEnabled
+                ? '1px solid rgba(220, 38, 38, 0.45)'
+                : '1px solid #27272a',
+              color: isTargetRefuEnabled ? '#fca5a5' : '#d4d4d8',
+              cursor: isTargetGbadano ? 'not-allowed' : 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={isTargetRefuEnabled}
+              disabled={isTargetGbadano}
+              onChange={(e) => stageUserUpdate(u, { can_use_refu: e.target.checked })}
+            />
+            Accesso RefU (Refertazione Clinica & Cistoscopia) — solo CEO
+          </label>
+        )}
 
         {/* UTILITY & SKILLS */}
         {canTogglePrimario && (
