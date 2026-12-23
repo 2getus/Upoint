@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../services/supabaseClient';
 import { formatDateISO, formatDateIT } from '../engine/scheduling';
 import { printPatientReminderA4, printRoomDayListA4 } from '../engine/printA4';
+import { canUserAccessRefu, openInRefu } from '../utils/refuBridge';
 import RescheduleModal from './RescheduleModal';
 import XwayLauncher from './XwayLauncher';
 
@@ -37,6 +38,7 @@ export default function RoomDayView({
   const isNurseMaster = profile?.role === 'Infermiere Master';
   const canInsertWalkIn = isCEO || isNurseMaster;
   const canDeleteAppt = isCEO || isNurseMaster || profile?.role === 'Medico Master';
+  const showRefuButton = canUserAccessRefu(profile);
 
   useEffect(() => {
     if (initialDate) setSelectedDate(initialDate);
@@ -131,6 +133,14 @@ export default function RoomDayView({
     setSelectedDate(formatDateISO(d));
     setExpandedId(null);
     setPendingAction(null);
+  }
+
+  function handleOpenRefu(appt) {
+    openInRefu({
+      appointment: appt,
+      clinicName: appt.clinics?.name || '',
+      roomName: room?.name || '',
+    });
   }
 
   function launchDmtBoard(appt, board) {
@@ -513,6 +523,7 @@ export default function RoomDayView({
           const isInVisit = appt.visit_status === 'in_visit';
           const isCompleted = appt.visit_status === 'completed';
           const isNoShow = appt.visit_status === 'no_show';
+          const isRefuCompleted = appt.refu_status === 'completed';
           const activityColor = appt.clinics?.color || '#ea580c';
           const activityName = appt.clinics?.name || 'Prestazione';
           const xwayRoomContext = `${room.name || ''} ${activityName}`.trim();
@@ -591,10 +602,43 @@ export default function RoomDayView({
                         ✓ Conclusa{durationMin ? ` (${durationMin} min)` : ''}
                       </span>
                     )}
+                    {isRefuCompleted && (
+                      <span
+                        className="tag done"
+                        style={{
+                          background: 'rgba(22, 163, 74, 0.2)',
+                          color: '#86efac',
+                          border: '1px solid rgba(22, 163, 74, 0.45)',
+                        }}
+                        title={appt.refu_summary || 'Referto RefU completato'}
+                      >
+                        ✓ Refertato RefU
+                      </span>
+                    )}
                     {isNoShow && <span className="tag extra">Assente</span>}
                     {appt.is_extra_slot && <span className="tag extra">EXTRA</span>}
                     {appt.missing_impegnativa && <span className="tag warn">No impegnativa</span>}
                   </div>
+
+                  {isInVisit && showRefuButton && (
+                    <button
+                      type="button"
+                      className="followup-pill-btn"
+                      style={{
+                        borderColor: isRefuCompleted
+                          ? 'rgba(22, 163, 74, 0.7)'
+                          : 'rgba(220, 38, 38, 0.75)',
+                        color: isRefuCompleted ? '#86efac' : '#fca5a5',
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenRefu(appt);
+                      }}
+                      title="Apri scheda di refertazione in RefU"
+                    >
+                      {isRefuCompleted ? '✓ RefU' : '✎ RefU'}
+                    </button>
+                  )}
 
                   {isInVisit && (
                     <XwayLauncher
@@ -646,14 +690,29 @@ export default function RoomDayView({
                     gap: 10,
                   }}
                 >
-                  {(appt.patient_dob || appt.patient_phone || appt.visit_outcome) && (
+                  {(appt.patient_dob || appt.patient_phone || appt.visit_outcome || appt.refu_summary) && (
                     <div className="up-muted" style={{ fontSize: 13 }}>
                       {appt.patient_dob && <span>Nato il: {formatDateIT(appt.patient_dob)} </span>}
                       {appt.patient_phone && <span>• Tel: {appt.patient_phone} </span>}
                       {appt.visit_outcome && (
                         <span style={{ color: '#fde047', fontWeight: 600 }}>
-                          - Esito: {appt.visit_outcome}
+                          • Esito: {appt.visit_outcome}{' '}
                         </span>
+                      )}
+                      {appt.refu_summary && (
+                        <div
+                          style={{
+                            marginTop: 6,
+                            padding: '6px 10px',
+                            borderRadius: 6,
+                            background: 'rgba(22, 163, 74, 0.1)',
+                            border: '1px solid rgba(22, 163, 74, 0.3)',
+                            color: '#86efac',
+                            fontSize: 12.5,
+                          }}
+                        >
+                          <strong>Conclusioni RefU:</strong> {appt.refu_summary}
+                        </div>
                       )}
                     </div>
                   )}
@@ -709,11 +768,30 @@ export default function RoomDayView({
                           Concludi visita e registra tempo refertazione:
                         </div>
 
-                        <XwayLauncher
-                          profile={profile}
-                          roomName={xwayRoomContext}
-                          variant="patient-row"
-                        />
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {showRefuButton && (
+                            <button
+                              type="button"
+                              className="up-btn outline"
+                              style={{
+                                padding: '5px 10px',
+                                fontSize: 12,
+                                borderColor: isRefuCompleted
+                                  ? 'rgba(22, 163, 74, 0.7)'
+                                  : 'rgba(220, 38, 38, 0.75)',
+                                color: isRefuCompleted ? '#86efac' : '#fca5a5',
+                              }}
+                              onClick={() => handleOpenRefu(appt)}
+                            >
+                              {isRefuCompleted ? '✓ Apri RefU' : '✎ Referta in RefU'}
+                            </button>
+                          )}
+                          <XwayLauncher
+                            profile={profile}
+                            roomName={xwayRoomContext}
+                            variant="patient-row"
+                          />
+                        </div>
                       </div>
 
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -785,6 +863,23 @@ export default function RoomDayView({
 
                   {!isPendingThis ? (
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {showRefuButton && (
+                        <button
+                          type="button"
+                          className="up-btn outline"
+                          style={{
+                            flex: 1,
+                            fontSize: 13,
+                            borderColor: isRefuCompleted
+                              ? 'rgba(22, 163, 74, 0.7)'
+                              : 'rgba(220, 38, 38, 0.75)',
+                            color: isRefuCompleted ? '#86efac' : '#fca5a5',
+                          }}
+                          onClick={() => handleOpenRefu(appt)}
+                        >
+                          {isRefuCompleted ? '✓ Refertato (RefU)' : '✎ Apri in RefU'}
+                        </button>
+                      )}
                       {allowedDmtBoards.length > 0 && (
                         <button
                           type="button"
