@@ -12,7 +12,7 @@ export async function fetchActiveAppointments() {
   const { data, error } = await supabase
     .from('appointments_agenda_view')
     .select(
-      'id, pathway_id, pathway_name, room_id, room_name, created_by, doctor_name, patient_display, patient_phone, start_at, end_at, status, missing_request, is_scheduled, nurse_note, can_edit_or_delete'
+      'id, pathway_id, pathway_name, room_id, room_name, created_by, doctor_name, patient_display, patient_phone, start_at, end_at, status, missing_request, is_scheduled, nurse_note, can_edit_or_delete, refu_status, refu_summary, refu_updated_at'
     )
     .neq('status', 'annullato')
     .order('start_at', { ascending: true });
@@ -36,6 +36,9 @@ export async function fetchActiveAppointments() {
     isScheduled: row.is_scheduled,
     nurseNote: row.nurse_note,
     canEditOrDelete: row.can_edit_or_delete,
+    refuStatus: row.refu_status || 'pending',
+    refuSummary: row.refu_summary || '',
+    refuUpdatedAt: row.refu_updated_at || null,
   }));
 }
 
@@ -107,6 +110,20 @@ export async function deleteAppointment(appointmentId) {
   const { error } = await supabase
     .from('appointments')
     .delete()
+    .eq('id', appointmentId);
+
+  if (error) throw error;
+}
+
+// Aggiornamento bidirezionale da RefU -> Upoint
+export async function updateRefuStatus(appointmentId, { status = 'completed', summary = '' } = {}) {
+  const { error } = await supabase
+    .from('appointments')
+    .update({
+      refu_status: status,
+      refu_summary: summary,
+      refu_updated_at: new Date().toISOString(),
+    })
     .eq('id', appointmentId);
 
   if (error) throw error;
