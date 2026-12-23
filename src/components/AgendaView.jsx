@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { printRoomPatientsA4 } from '../utils/printRoomBarcodeA4';
+import { canUserAccessRefu, openInRefu } from '../utils/refuBridge';
 
 export default function AgendaView({
   appointments = [],
   permissions,
+  profile,
   onToggleMissing,
   onToggleScheduled,
   onDelete,
 }) {
   const [notesDraft, setNotesDraft] = useState({});
   const [includeSlash, setIncludeSlash] = useState(true);
+
+  const showRefuButton = canUserAccessRefu(profile);
 
   const getNoteValue = (app) =>
     notesDraft[app.id] !== undefined ? notesDraft[app.id] : (app.nurseNote || '');
@@ -36,8 +40,6 @@ export default function AgendaView({
     const rooms = Object.keys(grouped);
     if (rooms.length === 0) return;
 
-    // Se c'è una sola stanza apre direttamente quel foglio A4;
-    // se ce ne sono più di una, stampa il foglio per ciascuna stanza.
     rooms.forEach((roomName) => {
       printRoomPatientsA4({
         roomName,
@@ -45,6 +47,20 @@ export default function AgendaView({
         dateLabel: new Date().toLocaleDateString('it-IT'),
         includeSlashInDob: includeSlash,
       });
+    });
+  };
+
+  const handleOpenRefu = (app) => {
+    openInRefu({
+      appointment: {
+        id: app.id,
+        patient_last_name: app.patientDisplay || '',
+        patient_first_name: '',
+        patient_dob: app.birthDate || app.dataNascita || app.dob || app.patientDob || '',
+        notes: app.nurseNote || '',
+      },
+      clinicName: app.pathwayName || '',
+      roomName: app.roomName || '',
     });
   };
 
@@ -121,6 +137,8 @@ export default function AgendaView({
             })
           : 'Orizzonte da confermare';
 
+        const isRefuCompleted = app.refuStatus === 'completed';
+
         return (
           <div
             key={app.id}
@@ -134,7 +152,7 @@ export default function AgendaView({
               opacity: app.isScheduled ? 0.65 : 1,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
               <strong style={{ fontSize: '16px' }}>{app.patientDisplay}</strong>
               <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{dateStr}</span>
             </div>
@@ -146,6 +164,43 @@ export default function AgendaView({
             {app.doctorName && (
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
                 Medico: {app.doctorName}
+              </div>
+            )}
+
+            {/* Pulsante e stato bidirezionale RefU */}
+            {showRefuButton && (
+              <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => handleOpenRefu(app)}
+                  style={{
+                    width: '100%',
+                    height: '38px',
+                    borderRadius: '8px',
+                    border: `1px solid ${isRefuCompleted ? '#16a34a' : '#dc2626'}`,
+                    backgroundColor: isRefuCompleted ? '#f0fdf4' : '#fef2f2',
+                    color: isRefuCompleted ? '#15803d' : '#b91c1c',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                  }}
+                >
+                  {isRefuCompleted ? '✓ Refertato in RefU (Apri / Modifica)' : '✎ Apri in RefU'}
+                </button>
+                {isRefuCompleted && app.refuSummary && (
+                  <div
+                    style={{
+                      fontSize: '12px',
+                      color: '#15803d',
+                      backgroundColor: 'rgba(22, 163, 74, 0.08)',
+                      padding: '6px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(22, 163, 74, 0.25)',
+                    }}
+                  >
+                    <strong>Conclusioni RefU:</strong> {app.refuSummary}
+                  </div>
+                )}
               </div>
             )}
 
