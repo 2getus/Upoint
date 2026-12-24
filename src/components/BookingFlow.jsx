@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../services/supabaseClient';
 import {
   PRIORITIES,
@@ -7,6 +7,28 @@ import {
   formatDateIT,
 } from '../engine/scheduling';
 import { printPatientReminderA4 } from '../engine/printA4';
+
+function readRefuFollowupParams() {
+  if (typeof window === 'undefined') {
+    return { returnUrl: '', patient: '', dob: '' };
+  }
+  const sp = new URLSearchParams(window.location.search);
+  return {
+    returnUrl: sp.get('return_url') || '',
+    patient: sp.get('patient') || '',
+    dob: sp.get('dob') || '',
+  };
+}
+
+function splitFullName(fullName = '') {
+  const parts = String(fullName).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { lastName: '', firstName: '' };
+  if (parts.length === 1) return { lastName: parts[0], firstName: '' };
+  return {
+    lastName: parts[0],
+    firstName: parts.slice(1).join(' '),
+  };
+}
 
 export default function BookingFlow({
   clinics,
@@ -17,6 +39,12 @@ export default function BookingFlow({
   onDone,
   onCancel,
 }) {
+  const refuParams = useMemo(() => readRefuFollowupParams(), []);
+  const parsedFromUrl = useMemo(
+    () => splitFullName(refuParams.patient),
+    [refuParams.patient]
+  );
+
   const isCupOrAdmin = ['CEO', 'Admin', 'Infermiere Master'].includes(profile?.role);
   const allDeptActiveClinics = clinics.filter((c) => c.active);
 
@@ -28,13 +56,18 @@ export default function BookingFlow({
 
   // Se è un controllo di un paziente già aperto, parte sempre dallo Step 1 (tutte le prestazioni)
   // e dopo la scelta salta direttamente allo Step 3 (tempistica) saltando i dati anagrafici
-  const startStep = initialClinic && !initialPatient ? 2 : 1;
+  const hasKnownPatient = Boolean(initialPatient || parsedFromUrl.lastName);
+  const startStep = initialClinic && !hasKnownPatient ? 2 : 1;
 
   const [step, setStep] = useState(startStep);
   const [selectedClinic, setSelectedClinic] = useState(initialClinic);
-  const [firstName, setFirstName] = useState(initialPatient?.patient_first_name || '');
-  const [lastName, setLastName] = useState(initialPatient?.patient_last_name || '');
-  const [dob, setDob] = useState(initialPatient?.patient_dob || '');
+  const [firstName, setFirstName] = useState(
+    initialPatient?.patient_first_name || parsedFromUrl.firstName || ''
+  );
+  const [lastName, setLastName] = useState(
+    initialPatient?.patient_last_name || parsedFromUrl.lastName || ''
+  );
+  const [dob, setDob] = useState(initialPatient?.patient_dob || refuParams.dob || '');
   const [phone, setPhone] = useState(initialPatient?.patient_phone || '');
   const [notes, setNotes] = useState('');
   const [walkInNumber, setWalkInNumber] = useState('');
@@ -77,6 +110,22 @@ export default function BookingFlow({
 
     setAvailability(res);
     setLoadingDates(false);
+  }
+
+  function handleReturnToRefu(receipt) {
+    if (!refuParams.returnUrl || !receipt) return;
+    try {
+      const back = new URL(refuParams.returnUrl);
+      back.searchParams.set('followup_date', receipt.appointmentDateISO);
+      back.searchParams.set('followup_time', String(receipt.appointmentTime).slice(0, 5));
+      const clinicLabel = receipt.roomName
+        ? `${receipt.clinicName} (${receipt.roomName})`
+        : receipt.clinicName;
+      back.searchParams.set('followup_clinic', clinicLabel);
+      window.location.href = back.toString();
+    } catch {
+      onDone();
+    }
   }
 
   async function handleWalkInSubmit(e) {
@@ -147,7 +196,7 @@ export default function BookingFlow({
     }
 
     setSavedReceipt({
-      patientName: `${cleanLast} ${cleanFirst}`,
+      patientName: `${cleanLast} ${cleanFirst}`.trim(),
       patientDob: dob || '',
       clinicName: selectedClinic.name,
       roomName: selectedClinic.rooms?.name || '',
@@ -234,9 +283,19 @@ export default function BookingFlow({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {refuParams.returnUrl && (
+            <button
+              type="button"
+              className="up-btn gold full"
+              onClick={() => handleReturnToRefu(savedReceipt)}
+            >
+              ← Torna a RefU e inserisci nel referto
+            </button>
+          )}
+
           <button
             type="button"
-            className="up-btn gold full"
+            className="up-btn outline full"
             onClick={() =>
               printPatientReminderA4({
                 patientName: savedReceipt.patientName,
@@ -268,7 +327,7 @@ export default function BookingFlow({
         <h3 style={{ margin: 0 }}>
           {isWalkIn
             ? 'Inserimento Paziente Estemporaneo'
-            : initialPatient
+            : hasKnownPatient
             ? `Controllo: ${lastName} ${firstName}`
             : 'Nuova Prenotazione'}
         </h3>
@@ -286,7 +345,7 @@ export default function BookingFlow({
       {step === 1 && (
         <div>
           <p className="up-muted" style={{ marginBottom: 12 }}>
-            {initialPatient
+            {hasKnownPatient
               ? 'Scegli la prestazione per il prossimo appuntamento (dati paziente già caricati):'
               : '1. Scegli la prestazione'}
           </p>
@@ -299,7 +358,7 @@ export default function BookingFlow({
                 style={{ backgroundColor: c.color, color: '#ffffff' }}
                 onClick={() => {
                   setSelectedClinic(c);
-                  setStep(initialPatient ? 3 : 2);
+                  setStep(hasKnownPatient ? 3 : 2);
                 }}
               >
                 <div>{c.name}</div>
@@ -443,7 +502,7 @@ export default function BookingFlow({
             ))}
           </div>
 
-          {!initialPatient && (
+          {!hasKnownPatient && (
             <button
               type="button"
               className="up-btn outline full"
@@ -491,7 +550,7 @@ export default function BookingFlow({
                 })
               ) : (
                 <div className="up-alert error">
-                  Finestra completa: nessun posto libero nell&apos;intervallo richiesto.
+                  Finestra completa: nessun posto libero nell'intervallo richiesto.
                 </div>
               )}
 
